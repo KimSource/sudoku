@@ -3,12 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#2563eb" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <title>Sudoku</title>
   </head>
   <body>
     <main>
       <h1>Sudoku</h1>
       <p>Development setup</p>
+      <p id="pwa-status" role="status"></p>
+      <button id="check-update" type="button" hidden>Check for updates</button>
+      <section id="update-prompt" aria-label="App update" hidden>
+        <p>A new version is available.</p>
+        <button id="apply-update" type="button">Update now</button>
+        <button id="postpone-update" type="button">Later</button>
+      </section>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
