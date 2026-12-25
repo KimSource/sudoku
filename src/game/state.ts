@@ -1,0 +1,286 @@
+import {
+  CELL_COUNT,
+  DIGITS,
+  digitMask,
+  FULL_MASK,
+  isDigit,
+  PEERS,
+  rowOf,
+  UNIT_CELLS,
+  computeBaseCandidates,
+  createBoard,
+  cellId,
+  type CellId,
+  type Digit,
+  type UnitId,
+} from '../domain/board'
+import {
+  analyzeSolutions,
+  findConflicts,
+  type Conflict,
+} from '../domain/validation'
+import type {
+  Elimination,
+  EliminationVerifier,
+  SolverView,
+} from '../domain/solver-types'
+import { packCell, unpackCell, unpackBoard } from './cell'
+import { immutableElimination, removeAcceptedCandidates } from './eliminations'
+
+export const HISTORY_LIMIT = 500
+const NO_ELIMINATIONS: readonly Elimination[] = Object.freeze([])
+
+interface Snapshot {
+  readonly cells: Uint16Array
+  readonly eliminations: readonly Elimination[]
+}
+
+export interface PuzzleSnapshot extends Snapshot {
+  readonly givens: Uint8Array
+}
+
+export interface BoardView extends SolverView {
+  readonly baseCandidates: Uint16Array
+  readonly manualNotes: Uint16Array
+  readonly conflictingNotes: Uint16Array
+  readonly conflicts: Conflict[]
+}
+
+export type HintReadiness =
+  | { kind: 'conflict'; conflicts: Conflict[] }
+  | { kind: 'empty-candidate'; cell: CellId }
+  | { kind: 'missing-digit'; unit: UnitId; digit: Digit }
+  | { kind: 'no-solution' }
+  | { kind: 'complete' }
+  | { kind: 'ready'; view: SolverView }
+
+export class PuzzleValidationError extends Error {
+  constructor(readonly status: 'invalid' | 'no-solution' | 'multiple') {
+    super(`Puzzle is not uniquely solvable: ${status}`)
+    this.name = 'PuzzleValidationError'
+  }
+}
+
+/**
+ * Owns the puzzle, private unique answer and immutable-by-ownership snapshots.
+ * Domain actions are synchronous and have no UI, persistence or settings side effects.
+ */
+export class GameState {
+  readonly #givens: Uint8Array
+  readonly #answer: Uint8Array
+  #present: Snapshot
+  #past: Snapshot[] = []
+  #future: Snapshot[] = []
+
+  constructor(givens: ArrayLike<number>) {
+    this.#givens = createBoard(givens)
+    const result = analyzeSolutions(this.#givens)
+    if (result.status !== 'unique')
+      throw new PuzzleValidationError(result.status)
+    this.#answer = result.solution
+    this.#present = {
+      cells: Uint16Array.from(this.#givens),
+      eliminations: NO_ELIMINATIONS,
+    }
+  }
+
+  /** Copies mutable arrays; shared proof data is deeply frozen. No answer included. */
+  snapshot(): PuzzleSnapshot {
+    return {
+      givens: this.#givens.slice(),
+      cells: this.#present.cells.slice(),
+      eliminations: this.#present.eliminations,
+    }
+  }
+
+  historyCounts(): { past: number; future: number } {
+    return { past: this.#past.length, future: this.#future.length }
+  }
+
+  #commit(cells: Uint16Array, eliminations = this.#present.eliminations): void {
+    this.#past.push(this.#present)
+    if (this.#past.length > HISTORY_LIMIT) this.#past.shift()
+    this.#present = { cells, eliminations }
+    this.#future = []
+  }
+
+  undo(): boolean {
+    const previous = this.#past.pop()
+    if (!previous) return false
+    this.#future.push(this.#present)
+    this.#present = previous
+    return true
+  }
+
+  redo(): boolean {
+    const next = this.#future.pop()
+    if (!next) return false
+    this.#past.push(this.#present)
+    this.#present = next
+    return true
+  }
+
+  setNumber(
+    cell: CellId,
+    digit: Digit,
+    autoCleanConflictingNotes = false,
+  ): boolean {
+    rowOf(cell)
+    if (!isDigit(digit)) throw new RangeError('Invalid digit')
+    if (this.#givens[cell] !== 0) return false
+    const previous = unpackCell(this.#present.cells[cell])
+    if (previous.value === digit) return false
+
+    const cells = this.#present.cells.slice()
+    cells[cell] = packCell(digit)
+    const directConflict = PEERS[cell].some(
+      (peer) => unpackCell(cells[peer]).value === digit,
+    )
+    if (autoCleanConflictingNotes && !directConflict) {
+      const bit = digitMask(digit)
+      for (const peer of PEERS[cell]) {
+        const { value, notes } = unpackCell(cells[peer])
+        if (value === 0 && (notes & bit) !== 0)
+          cells[peer] = packCell(0, notes & ~bit)
+      }
+    }
+    // Additional digits only restrict the original proof; keep records even if
+    // an addition is contradictory. Hint readiness blocks reasoning in that state.
+    // Removing/replacing a digit can invalidate earlier deductions, so reset all.
+    this.#commit(
+      cells,
+      previous.value === 0 ? this.#present.eliminations : NO_ELIMINATIONS,
+    )
+    return true
+  }
+
+  toggleNote(cell: CellId, digit: Digit): boolean {
+    rowOf(cell)
+    if (!isDigit(digit)) throw new RangeError('Invalid digit')
+    if (this.#givens[cell] !== 0) return false
+    const { value, notes } = unpackCell(this.#present.cells[cell])
+    if (value !== 0) return false
+    const cells = this.#present.cells.slice()
+    cells[cell] = packCell(0, notes ^ digitMask(digit))
+    this.#commit(cells)
+    return true
+  }
+
+  clearCell(cell: CellId): boolean {
+    rowOf(cell)
+    if (this.#givens[cell] !== 0 || this.#present.cells[cell] === 0)
+      return false
+    const { value } = unpackCell(this.#present.cells[cell])
+    const cells = this.#present.cells.slice()
+    cells[cell] = 0
+    this.#commit(
+      cells,
+      value === 0 ? this.#present.eliminations : NO_ELIMINATIONS,
+    )
+    return true
+  }
+
+  boardView(): BoardView {
+    const { values, notes } = unpackBoard(this.#present.cells)
+    const baseCandidates = computeBaseCandidates(values)
+    const candidates = removeAcceptedCandidates(
+      baseCandidates,
+      this.#present.eliminations,
+    )
+    const conflictingNotes = new Uint16Array(CELL_COUNT)
+    for (let cell = 0; cell < CELL_COUNT; cell++) {
+      // Direct collisions only; a logically removed candidate is not necessarily
+      // a direct rule conflict in the player's notes.
+      conflictingNotes[cell] = notes[cell] & ~baseCandidates[cell] & FULL_MASK
+    }
+    return {
+      values,
+      candidates,
+      baseCandidates,
+      manualNotes: notes,
+      conflictingNotes,
+      conflicts: findConflicts(values),
+    }
+  }
+
+  /** For optional answer-assist UI only; never supplied to the logical solver. */
+  wrongCells(): CellId[] {
+    const { values } = unpackBoard(this.#present.cells)
+    return this.#wrongCells(values)
+  }
+
+  #wrongCells(values: Uint8Array): CellId[] {
+    const wrong: CellId[] = []
+    for (let cell = 0; cell < CELL_COUNT; cell++) {
+      if (values[cell] !== 0 && values[cell] !== this.#answer[cell])
+        wrong.push(cell)
+    }
+    return wrong
+  }
+
+  /** Check contradictions in the agreed order, without revealing wrong entries or solutions. */
+  hintReadiness(): HintReadiness {
+    const { values, candidates, conflicts } = this.boardView()
+    if (conflicts.length) return { kind: 'conflict', conflicts }
+
+    for (let cell = 0; cell < CELL_COUNT; cell++) {
+      if (values[cell] === 0 && candidates[cell] === 0)
+        return { kind: 'empty-candidate', cell }
+    }
+    for (let unit = 0; unit < UNIT_CELLS.length; unit++) {
+      let placed = 0
+      let possible = 0
+      for (const cell of UNIT_CELLS[unit]) {
+        const value = values[cell]
+        if (isDigit(value)) placed |= digitMask(value)
+        else possible |= candidates[cell]
+      }
+      const missing = FULL_MASK & ~(placed | possible)
+      const digit = DIGITS.find((n) => (missing & digitMask(n)) !== 0)
+      if (digit !== undefined) return { kind: 'missing-digit', unit, digit }
+    }
+    if (this.#wrongCells(values).length !== 0) return { kind: 'no-solution' }
+    if (values.every((number) => number !== 0)) return { kind: 'complete' }
+    // Deliberately return only the numeric and candidate arrays, not BoardView,
+    // notes, answers, or settings. Arrays were copied from the owned snapshot.
+    return { kind: 'ready', view: { values, candidates } }
+  }
+
+  /**
+   * Explicit Apply transaction; the trusted logical-engine verifier is required.
+   * Never call using a verifier supplied by imported data or the UI. All effects
+   * must still be actual candidates, with no duplicate targets.
+   * The production verifier will be implemented in the logical solver stage.
+   */
+  applyElimination(record: Elimination, verify: EliminationVerifier): boolean {
+    const readiness = this.hintReadiness()
+    if (readiness.kind !== 'ready' || record.targets.length === 0) return false
+    const immutable = immutableElimination(record)
+    const targets: { cell: CellId; digit: Digit }[] = []
+    const seen = new Set<number>()
+    for (const { cell, digit } of immutable.targets) {
+      const id = cellId(cell.row, cell.col)
+      if (!isDigit(digit)) return false
+      const key = id * 9 + digit - 1
+      if (
+        seen.has(key) ||
+        (readiness.view.candidates[id] & digitMask(digit)) === 0
+      )
+        return false
+      seen.add(key)
+      targets.push({ cell: id, digit })
+    }
+    // Verification receives a copy of the current solver view and a frozen record.
+    if (!verify(readiness.view, immutable)) return false
+    const cells = this.#present.cells.slice()
+    for (const { cell, digit } of targets) {
+      const { value, notes } = unpackCell(cells[cell])
+      cells[cell] = packCell(value, notes & ~digitMask(digit))
+    }
+    this.#commit(
+      cells,
+      Object.freeze([...this.#present.eliminations, immutable]),
+    )
+    return true
+  }
+}
