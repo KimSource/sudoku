@@ -1,14 +1,13 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   CELL_COUNT,
   cellId,
   createBoard,
   digitMask,
   maskToDigits,
-  UNIT_CELLS,
   type Digit,
 } from '../../../src/domain/board'
-import type { Elimination, SolverView } from '../../../src/domain/solver-types'
+import type { Elimination } from '../../../src/domain/solver-types'
 import {
   GameState,
   HISTORY_LIMIT,
@@ -237,8 +236,7 @@ describe('hint readiness', () => {
 
 /**
  * Known Pointing fixture: entering R1C3=4 confines digit 4 in block 2 to
- * R3C5/R3C6, eliminating it from R3C7 and R3C9. Test-only independent check;
- * the production logical verifier belongs to the upcoming solver stage.
+ * R3C5/R3C6, eliminating it from R3C7 and R3C9.
  */
 function pointing(): Elimination {
   return {
@@ -257,55 +255,31 @@ function pointing(): Elimination {
   }
 }
 
-function verifyPointingFixture(
-  view: SolverView,
-  elimination: Elimination,
-): boolean {
-  if (elimination.technique !== 'pointing') return false
-  const evidence = elimination.evidence
-  if (evidence.source !== 19 || evidence.target !== 2 || evidence.digit !== 4)
-    return false
-  const bit = digitMask(4)
-  const locations = UNIT_CELLS[19].filter(
-    (cell) => (view.candidates[cell] & bit) !== 0,
-  )
-  if (locations.join(',') !== '22,23' || evidence.cells.join(',') !== '22,23')
-    return false
-  const expected = UNIT_CELLS[2].filter(
-    (cell) =>
-      !UNIT_CELLS[19].includes(cell) && (view.candidates[cell] & bit) !== 0,
-  )
-  return elimination.targets.every(
-    ({ cell, digit }) =>
-      digit === 4 && expected.includes(c(cell.row, cell.col)),
-  )
-}
-
 describe('accepted logical eliminations', () => {
   it('requires current evidence and actual nonduplicate targets; failures are no-ops', () => {
     const state = game()
     const before = state.snapshot()
-    expect(state.applyElimination(pointing(), verifyPointingFixture)).toBe(
-      false,
-    )
+    expect(state.applyElimination(pointing())).toBe(false)
     expect(state.snapshot()).toEqual(before)
     state.setNumber(2, 4)
     const previous = state.snapshot()
-    const verifier = vi.fn(() => false)
-    expect(state.applyElimination(pointing(), verifier)).toBe(false)
-    expect(verifier).toHaveBeenCalledOnce()
+    const valid = pointing()
+    expect(
+      state.applyElimination({ ...valid, targets: valid.targets.slice(0, 1) }),
+    ).toBe(false)
+    expect(
+      state.applyElimination({
+        ...valid,
+        targets: [{ cell: { row: 8, col: 8 }, digit: 4 }],
+      }),
+    ).toBe(false)
     expect(state.snapshot()).toEqual(previous)
     const duplicate: Elimination = {
       ...pointing(),
       targets: [pointing().targets[0], pointing().targets[0]],
     }
-    expect(state.applyElimination(duplicate, verifyPointingFixture)).toBe(false)
-    expect(
-      state.applyElimination(
-        { ...pointing(), targets: [] },
-        verifyPointingFixture,
-      ),
-    ).toBe(false)
+    expect(state.applyElimination(duplicate)).toBe(false)
+    expect(state.applyElimination({ ...pointing(), targets: [] })).toBe(false)
     expect(state.historyCounts()).toEqual({ past: 1, future: 0 })
   })
 
@@ -317,7 +291,7 @@ describe('accepted logical eliminations', () => {
     state.toggleNote(26, 4)
     const before = state.snapshot()
     const record = pointing()
-    expect(state.applyElimination(record, verifyPointingFixture)).toBe(true)
+    expect(state.applyElimination(record)).toBe(true)
     expect(state.snapshot().eliminations).toEqual([record])
     expect(state.snapshot().eliminations[0]).not.toBe(record)
     expect(
@@ -330,7 +304,7 @@ describe('accepted logical eliminations', () => {
     expect(maskToDigits(state.boardView().candidates[24])).not.toContain(4)
     expect(notes(state, 24)).toEqual([5])
     expect(notes(state, 26)).toEqual([])
-    expect(state.applyElimination(record, verifyPointingFixture)).toBe(false)
+    expect(state.applyElimination(record)).toBe(false)
     const after = state.snapshot()
     state.undo()
     expect(state.snapshot()).toEqual(before)
@@ -347,7 +321,7 @@ describe('accepted logical eliminations', () => {
   it('keeps records on added numbers, resets on deleting or replacing digits, and restores via undo', () => {
     const state = game()
     state.setNumber(2, 4)
-    expect(state.applyElimination(pointing(), verifyPointingFixture)).toBe(true)
+    expect(state.applyElimination(pointing())).toBe(true)
     const afterProof = state.snapshot()
     state.setNumber(3, 6)
     expect(state.snapshot().eliminations).toHaveLength(1)

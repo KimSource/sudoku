@@ -78,9 +78,3 @@ export type Elimination = {
       readonly evidence: Extract<Evidence, { kind: 'naked-pair' }>
     }
 )
-
-/** Implemented by the logical solver in the next stage, not by the UI or save data. */
-export type EliminationVerifier = (
-  view: SolverView,
-  elimination: Elimination,
-) => boolean

@@ -19,11 +19,8 @@ import {
   findConflicts,
   type Conflict,
 } from '../domain/validation'
-import type {
-  Elimination,
-  EliminationVerifier,
-  SolverView,
-} from '../domain/solver-types'
+import type { Elimination, SolverView } from '../domain/solver-types'
+import { verifyElimination } from '../solver/engine'
 import { packCell, unpackCell, unpackBoard } from './cell'
 import { immutableElimination, removeAcceptedCandidates } from './eliminations'
 
@@ -246,32 +243,19 @@ export class GameState {
     return { kind: 'ready', view: { values, candidates } }
   }
 
-  /**
-   * Explicit Apply transaction; the trusted logical-engine verifier is required.
-   * Never call using a verifier supplied by imported data or the UI. All effects
-   * must still be actual candidates, with no duplicate targets.
-   * The production verifier will be implemented in the logical solver stage.
-   */
-  applyElimination(record: Elimination, verify: EliminationVerifier): boolean {
+  /** Explicit Apply: rederive the exact proof with the real logical engine. */
+  applyElimination(record: Elimination): boolean {
     const readiness = this.hintReadiness()
-    if (readiness.kind !== 'ready' || record.targets.length === 0) return false
+    if (
+      readiness.kind !== 'ready' ||
+      !verifyElimination(readiness.view, record)
+    )
+      return false
     const immutable = immutableElimination(record)
-    const targets: { cell: CellId; digit: Digit }[] = []
-    const seen = new Set<number>()
-    for (const { cell, digit } of immutable.targets) {
-      const id = cellId(cell.row, cell.col)
-      if (!isDigit(digit)) return false
-      const key = id * 9 + digit - 1
-      if (
-        seen.has(key) ||
-        (readiness.view.candidates[id] & digitMask(digit)) === 0
-      )
-        return false
-      seen.add(key)
-      targets.push({ cell: id, digit })
-    }
-    // Verification receives a copy of the current solver view and a frozen record.
-    if (!verify(readiness.view, immutable)) return false
+    const targets = immutable.targets.map(({ cell, digit }) => ({
+      cell: cellId(cell.row, cell.col),
+      digit,
+    }))
     const cells = this.#present.cells.slice()
     for (const { cell, digit } of targets) {
       const { value, notes } = unpackCell(cells[cell])
