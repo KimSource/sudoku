@@ -5,14 +5,16 @@ import type {
   Evidence,
   TechniqueId,
 } from '../../../src/domain/solver-types'
-import { createPlayPuzzle } from '../../../src/game/play-puzzle'
+import { exampleGivens } from '../../../src/game/examples'
 import { requestHint } from '../../../src/game/hint'
 import { GameState } from '../../../src/game/state'
 import { hintDetails, hintMessage } from '../../../src/ui/hint-text'
 
 describe('hint text', () => {
   it('formats each Pointing disclosure without revealing later details', () => {
-    const result = requestHint(new GameState(createPlayPuzzle()))
+    const result = requestHint(
+      new GameState(exampleGivens({ difficulty: 'normal', index: 0 })),
+    )
     if (result.kind !== 'hint')
       throw new Error(`Expected a hint, found ${result.kind}`)
     const session = result.session

@@ -1,6 +1,10 @@
 # Play board
 
-The play screen opens the fixed puzzle at `/sudoku/`. `GameState` validates its uniqueness at startup. The board renders the current game view, and givens are read-only.
+The app opens New Game at `/sudoku/` when there is no active game. Choose an Easy, Normal, or Hard local example. Each tier has two fixed examples, and Normal Example 1 is the Pointing puzzle. Preparation checks uniqueness and verifies the requested difficulty using the logical evaluator before starting a game.
+
+You can cancel while a puzzle is preparing. When a game is active, a validated puzzle waits for confirmation before replacing it. Cancellation and preparation failure preserve the current board, history, settings, and hint. Starting another puzzle gives it a fresh board and history while keeping the app's settings. If the first dialog is dismissed, use the header's New Game button to open it again.
+
+The board renders the current game view, and givens are read-only. The header shows the puzzle's difficulty and indicates when the board is complete. Undo and redo update the completion message.
 
 Select a cell with touch, mouse, or keyboard focus before entering a digit. The grid has one tab stop. Arrow keys and WASD move within the board, and entry keeps the selection in place. The number row, numeric keypad, and screen keypad use the current Number or Memo mode. Use M to switch modes, Backspace or Delete to erase, and U or Y to undo or redo. Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, and Ctrl+Y also work inside the game controls. The board is square and stays above the controls on narrow screens.
 
@@ -20,4 +24,4 @@ Shared manual and automatic digits use one memo glyph. Auto-only digits use mute
 
 ## App updates
 
-Board state and undo/redo history live in memory. The PWA defers a waiting update or a reload after another tab updates whenever either history stack is populated. Undoing to the starting puzzle still preserves redo history. A clean tab can update through the existing prompt.
+Board state and undo/redo history live in memory. The PWA defers a waiting update or a reload after another tab updates whenever either history stack of the current game is populated. Undoing to the starting puzzle still preserves redo history. A tab with a fresh puzzle or no active game can update through the existing prompt. The local examples are available offline once the app is cached.

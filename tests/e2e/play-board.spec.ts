@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { startPointingGame } from './start-game'
 
 function cell(page: Page, row: number, column: number) {
   return page.getByRole('gridcell', {
@@ -9,7 +10,7 @@ function cell(page: Page, row: number, column: number) {
 test('protects givens and keeps number, memo, and erase actions in history', async ({
   page,
 }) => {
-  await page.goto('/sudoku/')
+  await startPointingGame(page)
   const board = page.getByRole('grid', { name: 'Sudoku board' })
   const one = page.getByRole('button', { name: '1', exact: true })
   const four = page.getByRole('button', { name: '4', exact: true })
@@ -61,7 +62,7 @@ test('protects givens and keeps number, memo, and erase actions in history', asy
 test('supports roving focus and shortcuts only in the game', async ({
   page,
 }) => {
-  await page.goto('/sudoku/')
+  await startPointingGame(page)
   const board = page.getByRole('grid')
   const keypad = page.getByRole('group', { name: 'Digit keypad' })
   const boardBounds = (await board.boundingBox())!
@@ -146,7 +147,7 @@ for (const width of [320, 390]) {
     test('keeps the board square and controls reachable during touch entry', async ({
       page,
     }) => {
-      await page.goto('/sudoku/')
+      await startPointingGame(page)
       const board = page.getByRole('grid')
       const blank = cell(page, 1, 1)
       const keypad = page.getByRole('group', { name: 'Digit keypad' })

@@ -158,6 +158,7 @@ export function createHintPanel(
     open,
     focus,
     advance,
+    dispose: clearPreview,
     refreshNotation(): void {
       if (notation === settings.current.notation) return
       notation = settings.current.notation

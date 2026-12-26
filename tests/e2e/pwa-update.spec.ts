@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { chooseExample, newGameDialog, startPointingGame } from './start-game'
 
 test('a waiting update is opt-in, protects game history, and reopens offline', async ({
   page,
@@ -6,7 +7,9 @@ test('a waiting update is opt-in, protects game history, and reopens offline', a
   request,
 }) => {
   await page.goto('/sudoku/')
+  await newGameDialog(page).getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByRole('heading', { name: 'Sudoku' })).toBeVisible()
+  await expect(page.getByRole('grid')).toHaveCount(0)
   await expect(page.locator('html')).toHaveAttribute('data-build', 'a')
   await expect
     .poll(() =>
@@ -32,16 +35,17 @@ test('a waiting update is opt-in, protects game history, and reopens offline', a
   ])
 
   const second = await context.newPage()
-  await second.goto('/sudoku/')
+  await startPointingGame(second)
   await expect(second.locator('html')).toHaveAttribute('data-build', 'a')
 
   const playing = await context.newPage()
-  await playing.goto('/sudoku/')
+  await startPointingGame(playing)
   await expect(playing.locator('html')).toHaveAttribute('data-build', 'a')
 
   await context.setOffline(true)
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-build', 'a')
+  await newGameDialog(page).getByRole('button', { name: 'Cancel' }).click()
   await context.setOffline(false)
 
   expect((await request.post('/__test_switch')).status()).toBe(204)
@@ -93,9 +97,21 @@ test('a waiting update is opt-in, protects game history, and reopens offline', a
   await second.getByRole('button', { name: 'Update now' }).click()
   await expect(second.locator('html')).toHaveAttribute('data-build', 'b')
 
+  await playing.getByRole('button', { name: 'New Game' }).click()
+  await chooseExample(playing, 'hard')
+  await newGameDialog(playing)
+    .getByRole('button', { name: 'Replace game' })
+    .click()
+  await expect(applyWhilePlaying).toBeEnabled()
+  await applyWhilePlaying.click()
+  await expect(playing.locator('html')).toHaveAttribute('data-build', 'b')
+
   await context.setOffline(true)
   const reopened = await context.newPage()
-  await reopened.goto('/sudoku/')
+  await startPointingGame(reopened)
   await expect(reopened.getByRole('heading', { name: 'Sudoku' })).toBeVisible()
   await expect(reopened.locator('html')).toHaveAttribute('data-build', 'b')
+  await expect(
+    reopened.getByRole('gridcell', { name: /^Row 1, column 3, given 4$/ }),
+  ).toBeVisible()
 })

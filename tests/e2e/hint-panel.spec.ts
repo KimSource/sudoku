@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { startPointingGame } from './start-game'
 
 function cell(page: Page, row: number, column: number) {
   return page.getByRole('gridcell', {
@@ -9,7 +10,7 @@ function cell(page: Page, row: number, column: number) {
 test('reveals Pointing in order and applies only an explicit, undoable step', async ({
   page,
 }) => {
-  await page.goto('/sudoku/')
+  await startPointingGame(page)
   const board = page.getByRole('grid')
   const panel = page.getByRole('region', { name: 'Hint' })
   const hintButton = page.getByRole('button', { name: 'Hint', exact: true })
@@ -146,7 +147,7 @@ test('reveals Pointing in order and applies only an explicit, undoable step', as
 test('keeps the hint through memo edits and discards it after a number change', async ({
   page,
 }) => {
-  await page.goto('/sudoku/')
+  await startPointingGame(page)
   const panel = page.getByRole('region', { name: 'Hint' })
   const board = page.getByRole('grid')
   const initial = cell(page, 1, 2)
@@ -193,7 +194,7 @@ test('keeps the hint through memo edits and discards it after a number change', 
 test('reports readiness failures and ignores H during composition and outside play', async ({
   page,
 }) => {
-  await page.goto('/sudoku/')
+  await startPointingGame(page)
   const panel = page.getByRole('region', { name: 'Hint' })
   const first = cell(page, 1, 1)
   await first.click()
@@ -256,7 +257,7 @@ for (const width of [320, 390]) {
     test('replaces input in place and restores selection, mode, and focus', async ({
       page,
     }) => {
-      await page.goto('/sudoku/')
+      await startPointingGame(page)
       const board = page.getByRole('grid')
       const selected = cell(page, 1, 2)
       const hintButton = page.getByRole('button', { name: 'Hint', exact: true })

@@ -82,6 +82,36 @@ main {
   margin: 0 0 clamp(1rem, 3vw, 1.75rem);
 }
 
+.app-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+#new-game-action button {
+  padding-inline: 0.75rem;
+}
+
+#game-difficulty,
+#game-completion {
+  margin: 0.25rem 0 0;
+  color: var(--color-secondary-text);
+  font-size: 0.875rem;
+}
+
+#game-completion:empty {
+  margin: 0;
+}
+
+#game-completion:not(:empty) {
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  background: var(--color-active-control-bg);
+  color: var(--color-active-control);
+  font-weight: 650;
+}
+
 h1 {
   margin: 0;
   font-size: clamp(1.75rem, 4vw, 2.5rem);
@@ -94,6 +124,15 @@ h1 {
   grid-template-columns: minmax(0, 1fr) minmax(12rem, 17rem);
   align-items: start;
   gap: clamp(1rem, 4vw, 2rem);
+}
+
+.play-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--color-divider);
+  border-radius: 0.625rem;
+  color: var(--color-secondary-text);
 }
 
 .board-frame {
@@ -343,6 +382,61 @@ h1 {
   margin: 0;
   padding: 1rem;
   line-height: 1.35;
+}
+
+.new-game-choices:not([hidden]),
+.new-game-confirmation:not([hidden]) {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.new-game-confirmation p {
+  margin: 0;
+}
+
+.new-game-primary {
+  padding-inline: 0.75rem;
+  border-color: var(--color-selection-border);
+  background: var(--color-selection-border);
+  color: var(--color-surface);
+}
+
+.new-game-primary:disabled {
+  background: var(--color-page);
+}
+
+.new-game-progress:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-top: 0.75rem;
+  color: var(--color-secondary-text);
+}
+
+.new-game-spinner {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--color-divider);
+  border-top-color: var(--color-selection-border);
+  border-radius: 50%;
+  animation: puzzle-spinner 700ms linear infinite;
+}
+
+@keyframes puzzle-spinner {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .new-game-spinner {
+    animation: none;
+  }
+}
+
+.new-game-error {
+  margin: 0 0 0.75rem;
+  color: var(--color-secondary-text);
 }
 
 .settings-content {

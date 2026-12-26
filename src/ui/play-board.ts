@@ -7,6 +7,7 @@ import {
   type CellId,
   type Digit,
 } from '../domain/board'
+import { isComplete } from '../domain/validation'
 import type { GameState } from '../game/state'
 import type { SettingsState } from '../settings/state'
 import { createBoardFrame } from './board-frame'
@@ -30,6 +31,7 @@ export function mountPlayBoard(
   game: GameState,
   settings: SettingsState,
   overlays: { readonly modalOpen: boolean; openHelp(focus: HTMLElement): void },
+  onCompletion: (complete: boolean) => void,
 ) {
   const { givens } = game.snapshot()
   const cells: HTMLElement[] = []
@@ -37,6 +39,7 @@ export function mountPlayBoard(
   let tabStop = 0
   let mode: Mode = 'number'
   let beforeHint: PlayContext | undefined
+  const listeners = new AbortController()
 
   const grid = document.createElement('div')
   grid.className = 'board'
@@ -150,7 +153,8 @@ export function mountPlayBoard(
 
   function render(): void {
     const current = settings.current
-    renderBoard(cells, givens, game.boardView(), {
+    const view = game.boardView()
+    renderBoard(cells, givens, view, {
       settings: current,
       selected,
       mismatches: current.assist.wrongAnswer
@@ -161,11 +165,11 @@ export function mountPlayBoard(
     const { past, future } = game.historyCounts()
     setAvailable(undo, past > 0)
     setAvailable(redo, future > 0)
+    onCompletion(isComplete(view.values))
   }
 
   function refreshSettings(): void {
-    const { theme, notation, showCoordinates } = settings.current
-    document.documentElement.dataset.theme = theme
+    const { notation, showCoordinates } = settings.current
     board.setCoordinates(notation, showCoordinates)
     hint.refreshNotation()
     render()
@@ -202,66 +206,77 @@ export function mountPlayBoard(
     window.scrollTo(saved.scroll)
   }
 
-  root.addEventListener('keydown', (event) => {
-    const target = event.target
-    if (
-      overlays.modalOpen ||
-      !(target instanceof HTMLElement) ||
-      target.isContentEditable ||
-      target.closest('input, textarea, select, [role="textbox"]')
-    ) {
-      return
-    }
-    const shortcut = playShortcut(event)
-    if (
-      !shortcut ||
-      (hint.element.contains(target) &&
-        shortcut.kind !== 'hint' &&
-        shortcut.kind !== 'help')
-    )
-      return
-    event.preventDefault()
-    switch (shortcut.kind) {
-      case 'help':
-        overlays.openHelp(target)
-        break
-      case 'hint':
-        if (beforeHint) hint.advance()
-        else openHint(target)
-        break
-      case 'move': {
-        const row = Math.max(
-          0,
-          Math.min(SIZE - 1, rowOf(tabStop) + shortcut.row),
-        )
-        const column = Math.max(
-          0,
-          Math.min(SIZE - 1, columnOf(tabStop) + shortcut.column),
-        )
-        cells[cellId(row, column)].focus()
-        break
+  root.addEventListener(
+    'keydown',
+    (event) => {
+      const target = event.target
+      if (
+        overlays.modalOpen ||
+        !(target instanceof HTMLElement) ||
+        target.isContentEditable ||
+        target.closest('input, textarea, select, [role="textbox"]')
+      ) {
+        return
       }
-      case 'digit':
-        enterDigit(shortcut.digit)
-        break
-      case 'mode':
-        setMode(mode === 'number' ? 'memo' : 'number')
-        break
-      case 'erase':
-        eraseCell()
-        break
-      case 'undo':
-        edit(game.undo())
-        break
-      case 'redo':
-        edit(game.redo())
-        break
-    }
-  })
+      const shortcut = playShortcut(event)
+      if (
+        !shortcut ||
+        (hint.element.contains(target) &&
+          shortcut.kind !== 'hint' &&
+          shortcut.kind !== 'help')
+      )
+        return
+      event.preventDefault()
+      switch (shortcut.kind) {
+        case 'help':
+          overlays.openHelp(target)
+          break
+        case 'hint':
+          if (beforeHint) hint.advance()
+          else openHint(target)
+          break
+        case 'move': {
+          const row = Math.max(
+            0,
+            Math.min(SIZE - 1, rowOf(tabStop) + shortcut.row),
+          )
+          const column = Math.max(
+            0,
+            Math.min(SIZE - 1, columnOf(tabStop) + shortcut.column),
+          )
+          cells[cellId(row, column)].focus()
+          break
+        }
+        case 'digit':
+          enterDigit(shortcut.digit)
+          break
+        case 'mode':
+          setMode(mode === 'number' ? 'memo' : 'number')
+          break
+        case 'erase':
+          eraseCell()
+          break
+        case 'undo':
+          edit(game.undo())
+          break
+        case 'redo':
+          edit(game.redo())
+          break
+      }
+    },
+    { signal: listeners.signal },
+  )
 
   for (const control of digitButtons) setAvailable(control, false)
   setAvailable(erase, false)
   setMode(mode)
   refreshSettings()
-  return { refreshSettings }
+  return {
+    refreshSettings,
+    dispose(): void {
+      listeners.abort()
+      hint.dispose()
+      root.replaceChildren()
+    },
+  }
 }

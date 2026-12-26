@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { analyzeSolutions } from '../../src/domain/validation'
-import { createPlayPuzzle } from '../../src/game/play-puzzle'
+import { exampleGivens } from '../../src/game/examples'
 import config from '../../vite.config'
 
 describe('project setup', () => {
@@ -9,6 +9,9 @@ describe('project setup', () => {
   })
 
   it('ships a fixed puzzle with exactly one solution', () => {
-    expect(analyzeSolutions(createPlayPuzzle()).status).toBe('unique')
+    expect(
+      analyzeSolutions(exampleGivens({ difficulty: 'normal', index: 0 }))
+        .status,
+    ).toBe('unique')
   })
 })

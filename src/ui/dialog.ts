@@ -1,7 +1,12 @@
 import { button } from './button'
 import { en } from './en'
 
-export function createDialog(id: string, label: string, content: HTMLElement) {
+export function createDialog(
+  id: string,
+  label: string,
+  content: HTMLElement,
+  options: { dismissLabel?: string; onDismiss?: () => void } = {},
+) {
   const element = document.createElement('dialog')
   element.id = id
   element.className = 'app-dialog'
@@ -17,10 +22,14 @@ export function createDialog(id: string, label: string, content: HTMLElement) {
   header.className = 'dialog-header'
   header.append(
     title,
-    button(en.close, () => element.close()),
+    button(options.dismissLabel ?? en.close, () => {
+      options.onDismiss?.()
+      element.close()
+    }),
   )
   content.classList.add('dialog-content')
   element.append(header, content)
+  element.addEventListener('cancel', () => options.onDismiss?.())
 
   element.addEventListener('keydown', (event) => {
     if (event.key !== 'Tab' || event.isComposing || event.defaultPrevented)
@@ -45,12 +54,19 @@ export function createDialog(id: string, label: string, content: HTMLElement) {
   })
 
   element.addEventListener('close', () => {
+    if (element.open) return
     opener?.focus({ preventScroll: true })
     opener = undefined
   })
 
   return {
     element,
+    focusTitle(): void {
+      title.focus({ preventScroll: true })
+    },
+    close(): void {
+      element.close()
+    },
     open(focus: HTMLElement): void {
       if (element.open) return
       opener = focus

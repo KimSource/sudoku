@@ -11,10 +11,18 @@
   <body>
     <main>
       <header class="app-header">
-        <h1 id="app-title"></h1>
-        <div id="play-menu"></div>
+        <div class="app-heading">
+          <h1 id="app-title"></h1>
+          <p id="game-difficulty" hidden></p>
+          <p id="game-completion" aria-live="polite"></p>
+        </div>
+        <div class="app-actions">
+          <div id="new-game-action"></div>
+          <div id="play-menu"></div>
+        </div>
       </header>
       <div id="play"></div>
+      <div id="new-game-overlay"></div>
       <footer class="app-updates">
         <p id="pwa-status" role="status"></p>
         <button id="check-update" type="button" hidden></button>

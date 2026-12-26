@@ -1,27 +1,94 @@
 import './style.css'
-import { createPlayPuzzle } from './game/play-puzzle'
-import { GameState } from './game/state'
+import { prepareExample } from './game/examples'
+import { NewGameController } from './game/new-game'
 import { setupPwa } from './pwa'
 import { SettingsState } from './settings/state'
+import { button } from './ui/button'
 import { en } from './ui/en'
+import { createNewGameDialog } from './ui/new-game-dialog'
 import { mountPlayBoard } from './ui/play-board'
 import { mountPlayMenu } from './ui/play-menu'
 
 document.documentElement.dataset.build =
   import.meta.env.VITE_BUILD_LABEL ?? 'production'
 
-const title = document.getElementById('app-title')
-const play = document.getElementById('play')
-const menu = document.getElementById('play-menu')
-if (!title || !play || !menu) throw new Error('Missing play view')
-title.textContent = en.title
+function view(id: string): HTMLElement {
+  const element = document.getElementById(id)
+  if (!element) throw new Error(`Missing app element: ${id}`)
+  return element
+}
+
+const play = view('play')
+const difficulty = view('game-difficulty')
+const completion = view('game-completion')
+view('app-title').textContent = en.title
 document.title = en.title
 
-const game = new GameState(createPlayPuzzle())
 const settings = new SettingsState()
-const overlays = mountPlayMenu(menu, settings, () => board.refreshSettings())
-const board = mountPlayBoard(play, game, settings, overlays)
+const games = new NewGameController(async (example, signal) => {
+  // Give the modal a paint before running the small, synchronous local validation.
+  await new Promise<void>((resolve) => {
+    if (document.hidden) window.setTimeout(resolve, 0)
+    else requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  })
+  signal.throwIfAborted()
+  return prepareExample(example)
+})
+let board: ReturnType<typeof mountPlayBoard> | undefined
+let refreshUpdate: (() => void) | undefined
+
+const menu = mountPlayMenu(view('play-menu'), settings, refreshSettings)
+const newGame = createNewGameDialog(games, showGame)
+const newGameButton = button(en.newGame.title, () =>
+  newGame.open(newGameButton),
+)
+newGameButton.setAttribute('aria-haspopup', 'dialog')
+newGameButton.setAttribute('aria-controls', newGame.element.id)
+view('new-game-action').append(newGameButton)
+view('new-game-overlay').append(newGame.element)
+
+function refreshSettings(): void {
+  document.documentElement.dataset.theme = settings.current.theme
+  board?.refreshSettings()
+}
+
+function showCompletion(complete: boolean): void {
+  const text = complete ? en.newGame.complete : ''
+  if (completion.textContent !== text) completion.textContent = text
+}
+
+function showGame(): void {
+  const current = games.current
+  if (!current) return
+  if (board) board.dispose()
+  else play.replaceChildren()
+  difficulty.textContent = en.newGame.difficulties[current.example.difficulty]
+  difficulty.hidden = false
+  board = mountPlayBoard(
+    play,
+    current.game,
+    settings,
+    {
+      openHelp: menu.openHelp,
+      get modalOpen() {
+        return menu.modalOpen || newGame.element.open
+      },
+    },
+    showCompletion,
+  )
+  refreshUpdate?.()
+}
+
+const empty = document.createElement('p')
+empty.className = 'play-empty'
+empty.textContent = en.newGame.noPuzzle
+play.append(empty)
+refreshSettings()
+newGame.open(newGameButton)
+
 void setupPwa(() => {
-  const { past, future } = game.historyCounts()
-  return past > 0 || future > 0
+  const history = games.current?.game.historyCounts()
+  return history !== undefined && (history.past > 0 || history.future > 0)
+}).then((refresh) => {
+  refreshUpdate = refresh
 })

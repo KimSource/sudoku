@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { startPointingGame } from './start-game'
 
 function cell(page: Page, row: number, column: number) {
   return page.getByRole('gridcell', {
@@ -38,7 +39,7 @@ async function finalHint(page: Page) {
 test('opens modal settings and shortcut help, traps focus, and isolates play keys', async ({
   page,
 }) => {
-  await page.goto('/sudoku/')
+  await startPointingGame(page)
   const first = cell(page, 1, 1)
   await first.click()
   const dialog = await openSettings(page)
@@ -101,7 +102,7 @@ test('opens modal settings and shortcut help, traps focus, and isolates play key
 test('updates a revealed hint and perimeter using independent coordinate settings', async ({
   page,
 }) => {
-  await page.goto('/sudoku/')
+  await startPointingGame(page)
   const grid = page.getByRole('grid')
   const bounds = await grid.boundingBox()
   const axes = page.locator('.board-axis')
@@ -148,7 +149,7 @@ test('updates a revealed hint and perimeter using independent coordinate setting
 test('groups view assists and merges automatic, manual, and conflicting digits', async ({
   page,
 }) => {
-  await page.goto('/sudoku/')
+  await startPointingGame(page)
   const grid = page.getByRole('grid')
   const selected = cell(page, 1, 2)
   const peer = cell(page, 4, 2)
@@ -222,7 +223,7 @@ test('groups view assists and merges automatic, manual, and conflicting digits',
 test('applies cleanup on number entry and distinguishes duplicates from answer mismatch through undo', async ({
   page,
 }) => {
-  await page.goto('/sudoku/')
+  await startPointingGame(page)
   const first = cell(page, 1, 1)
   const notes = cell(page, 1, 2)
   const given = cell(page, 1, 3)
@@ -299,7 +300,7 @@ test('applies cleanup on number entry and distinguishes duplicates from answer m
 test('uses the current cleanup flag when applying a revealed placement', async ({
   page,
 }) => {
-  await page.goto('/sudoku/')
+  await startPointingGame(page)
   const peer = cell(page, 2, 7)
   await peer.click()
   await page.keyboard.press('m')
@@ -360,7 +361,7 @@ test('follows the system theme, supports overrides, and keeps tiny glyphs legibl
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'light' })
-  await page.goto('/sudoku/')
+  await startPointingGame(page)
   const grid = page.getByRole('grid')
   const bounds = await grid.boundingBox()
   const light = 'rgb(255, 255, 255)'
@@ -416,7 +417,7 @@ for (const width of [320, 390]) {
     test('fits the modal and keeps board dimensions when toggling labels', async ({
       page,
     }) => {
-      await page.goto('/sudoku/')
+      await startPointingGame(page)
       const grid = page.getByRole('grid')
       const before = await grid.boundingBox()
       const more = page.getByRole('button', { name: 'More', exact: true })

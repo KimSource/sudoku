@@ -13,6 +13,22 @@ export const en = {
   redo: 'Redo',
   more: 'More',
   close: 'Close',
+  newGame: {
+    title: 'New Game',
+    cancel: 'Cancel',
+    noPuzzle: 'Choose New Game to start a Sudoku puzzle.',
+    difficulty: 'Difficulty',
+    difficulties: { easy: 'Easy', normal: 'Normal', hard: 'Hard' },
+    example: 'Example puzzle',
+    exampleName: (number: number) => `Example ${number}`,
+    start: 'Start puzzle',
+    preparing: 'Preparing puzzle',
+    failure:
+      'This puzzle could not be prepared. Choose another example or try again.',
+    confirm: 'Replace the current puzzle and its undo and redo history?',
+    replace: 'Replace game',
+    complete: 'Puzzle complete!',
+  },
   settings: {
     title: 'Settings',
     general: 'General',

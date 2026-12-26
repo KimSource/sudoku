@@ -8,7 +8,7 @@ function requireElement<T extends HTMLElement>(id: string): T {
 
 export async function setupPwa(
   hasUnsavedProgress: () => boolean,
-): Promise<void> {
+): Promise<(() => void) | undefined> {
   if (import.meta.env.DEV || !('serviceWorker' in navigator)) return
 
   const status = requireElement('pwa-status')
@@ -120,4 +120,8 @@ export async function setupPwa(
     status.textContent = en.update.applying
     waiting.postMessage({ type: 'SKIP_WAITING' })
   })
+
+  return () => {
+    if (!prompt.hidden && !applying) showUpdate()
+  }
 }
