@@ -466,3 +466,92 @@ test.describe('cross-feature journeys', () => {
     })
   })
 })
+
+/*
+ * Platform fonts differ (Linux CI uses wider DejaVu Sans), so force a wide
+ * font and extra spacing: longer text must wrap, never widen the page or
+ * move the board.
+ */
+for (const width of [320, 390]) {
+  test.describe(`wide text at ${width}px`, () => {
+    test.use({
+      viewport: { width, height: 720 },
+      hasTouch: true,
+      isMobile: true,
+    })
+
+    test('keeps the page within the viewport and the board fixed', async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        document.addEventListener('DOMContentLoaded', () => {
+          const style = document.createElement('style')
+          style.textContent = `:root, button, input, select, textarea {
+            font-family: Verdana, 'DejaVu Sans', sans-serif !important;
+            letter-spacing: 0.05em !important;
+          }`
+          document.head.append(style)
+        })
+      })
+      const fits = async () => {
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBe(width)
+        for (const name of ['New Game', 'More']) {
+          const box = (await page
+            .getByRole('button', { name, exact: true })
+            .boundingBox())!
+          expect(box.x).toBeGreaterThanOrEqual(0)
+          expect(box.x + box.width).toBeLessThanOrEqual(width)
+        }
+      }
+      await page.goto('/sudoku/')
+      const dialog = newGameDialog(page)
+      await expect(dialog).toBeVisible()
+      await fits()
+      await dialog.getByRole('button', { name: 'Start puzzle' }).tap()
+      await expect(dialog).toBeHidden()
+      await fits()
+      const grid = page.getByRole('grid', { name: 'Sudoku board' })
+      // Document coordinates: focus may scroll the page, layout must not move.
+      const board = () =>
+        grid.evaluate((element) => {
+          const box = element.getBoundingClientRect()
+          return {
+            x: box.left + window.scrollX,
+            y: box.top + window.scrollY,
+            width: box.width,
+            height: box.height,
+          }
+        })
+      const start = await board()
+      expect(start.x + start.width).toBeLessThanOrEqual(width)
+
+      await cell(page, 1, 2).tap()
+      await page.getByRole('button', { name: 'Hint', exact: true }).tap()
+      const next = page.getByRole('button', { name: 'Next hint' })
+      for (let stage = 0; stage < 4; stage++) await next.tap()
+      await expect(
+        page.getByRole('button', { name: 'Apply', exact: true }),
+      ).toBeVisible()
+      await fits()
+      expect(await board()).toEqual(start)
+      await page.getByRole('button', { name: 'Close hint' }).tap()
+
+      await page.getByRole('button', { name: 'More', exact: true }).tap()
+      await page.getByRole('button', { name: 'Settings', exact: true }).tap()
+      const settings = page.getByRole('dialog', { name: 'Settings' })
+      const labels = settings.getByRole('checkbox', {
+        name: 'Show board coordinates',
+      })
+      for (const show of [true, false]) {
+        await labels.setChecked(show)
+        expect(await settings.evaluate((el) => el.scrollWidth)).toBe(
+          await settings.evaluate((el) => el.clientWidth),
+        )
+        await fits()
+        expect(await board()).toEqual(start)
+      }
+    })
+  })
+}
