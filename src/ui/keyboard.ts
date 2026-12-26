@@ -3,7 +3,7 @@ import { isDigit, type Digit } from '../domain/board'
 type Shortcut =
   | { kind: 'move'; row: number; column: number }
   | { kind: 'digit'; digit: Digit }
-  | { kind: 'mode' | 'erase' | 'undo' | 'redo' }
+  | { kind: 'mode' | 'erase' | 'undo' | 'redo' | 'hint' }
 
 export function playShortcut(
   event: Pick<
@@ -45,6 +45,8 @@ export function playShortcut(
       return { kind: 'move', row: 0, column: 1 }
     case 'm':
       return { kind: 'mode' }
+    case 'h':
+      return { kind: 'hint' }
     case 'backspace':
     case 'delete':
       return { kind: 'erase' }

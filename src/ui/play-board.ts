@@ -3,31 +3,24 @@ import {
   SIZE,
   cellId,
   columnOf,
-  maskToDigits,
   rowOf,
   type CellId,
   type Digit,
 } from '../domain/board'
-import { unpackBoard } from '../game/cell'
 import type { GameState } from '../game/state'
+import { renderBoard } from './board-view'
+import { button, setAvailable } from './button'
 import { en } from './en'
+import { createHintPanel } from './hint-panel'
 import { playShortcut } from './keyboard'
 
 type Mode = 'number' | 'memo'
 
-function button(label: string, action: () => void): HTMLButtonElement {
-  const control = document.createElement('button')
-  control.type = 'button'
-  control.textContent = label
-  control.addEventListener('click', () => {
-    if (control.getAttribute('aria-disabled') !== 'true') action()
-  })
-  return control
-}
-
-function setAvailable(control: HTMLButtonElement, available: boolean): void {
-  // Keep focus on history controls when an action exhausts undo or redo.
-  control.setAttribute('aria-disabled', String(!available))
+interface PlayContext {
+  readonly selected: CellId | undefined
+  readonly mode: Mode
+  readonly focus: HTMLElement
+  readonly scroll: ScrollToOptions
 }
 
 export function mountPlayBoard(root: HTMLElement, game: GameState): void {
@@ -36,6 +29,7 @@ export function mountPlayBoard(root: HTMLElement, game: GameState): void {
   let selected: CellId | undefined
   let tabStop = 0
   let mode: Mode = 'number'
+  let beforeHint: PlayContext | undefined
 
   const grid = document.createElement('div')
   grid.className = 'board'
@@ -90,17 +84,28 @@ export function mountPlayBoard(root: HTMLElement, game: GameState): void {
   const undo = button(en.undo, () => edit(game.undo()))
   const redo = button(en.redo, () => edit(game.redo()))
   actions.append(erase, undo, redo)
-  controls.append(instructions, keypad, modes, actions)
-  root.append(grid, controls)
+  const hintButton = button(en.hint.title, () => openHint(hintButton))
+  hintButton.className = 'open-hint'
+  hintButton.setAttribute('aria-expanded', 'false')
+  hintButton.setAttribute('aria-keyshortcuts', 'H')
+  const hint = createHintPanel(game, render, restorePlay)
+  hintButton.setAttribute('aria-controls', hint.element.id)
+  controls.append(instructions, keypad, modes, actions, hintButton)
 
-  function selectCell(id: CellId): void {
+  const side = document.createElement('div')
+  side.className = 'play-side'
+  side.append(hint.element, controls)
+  root.append(grid, side)
+
+  function selectCell(id: CellId | undefined): void {
     if (selected === id) return
     cells[tabStop].tabIndex = -1
     cells[tabStop].setAttribute('aria-selected', 'false')
-    selected = tabStop = id
-    cells[id].tabIndex = 0
-    cells[id].setAttribute('aria-selected', 'true')
-    const editable = givens[id] === 0
+    selected = id
+    tabStop = id ?? 0
+    cells[tabStop].tabIndex = 0
+    cells[tabStop].setAttribute('aria-selected', String(id !== undefined))
+    const editable = id !== undefined && givens[id] === 0
     for (const control of digitButtons) setAvailable(control, editable)
     setAvailable(erase, editable)
   }
@@ -125,42 +130,47 @@ export function mountPlayBoard(root: HTMLElement, game: GameState): void {
   }
 
   function edit(changed: boolean): void {
-    if (changed) render()
+    if (!changed) return
+    hint.validate()
+    render()
   }
 
   function render(): void {
-    const { values, notes } = unpackBoard(game.snapshot().cells)
-    for (const [id, cell] of cells.entries()) {
-      const value = values[id]
-      const digits = maskToDigits(notes[id])
-      let content = en.cell.empty
-      if (value !== 0) {
-        cell.textContent = String(value)
-        content = givens[id] ? en.cell.given(value) : en.cell.number(value)
-      } else if (digits.length > 0) {
-        const memos = document.createElement('span')
-        memos.className = 'cell-memos'
-        memos.setAttribute('aria-hidden', 'true')
-        for (const digit of digits) {
-          const note = document.createElement('span')
-          const index = digit - 1
-          note.style.gridArea = `${Math.floor(index / 3) + 1} / ${(index % 3) + 1}`
-          note.textContent = String(digit)
-          memos.append(note)
-        }
-        cell.replaceChildren(memos)
-        content = en.cell.notes(digits)
-      } else {
-        cell.textContent = ''
-      }
-      cell.setAttribute(
-        'aria-label',
-        en.cell.at(rowOf(id) + 1, columnOf(id) + 1, content),
-      )
-    }
+    renderBoard(cells, game.snapshot(), hint.disclosure)
     const { past, future } = game.historyCounts()
     setAvailable(undo, past > 0)
     setAvailable(redo, future > 0)
+  }
+
+  function openHint(focus: HTMLElement): void {
+    if (beforeHint) {
+      hint.focus()
+      return
+    }
+    beforeHint = {
+      selected,
+      mode,
+      focus,
+      scroll: {
+        left: window.scrollX,
+        top: window.scrollY,
+        behavior: 'instant',
+      },
+    }
+    hintButton.setAttribute('aria-expanded', 'true')
+    hint.open()
+  }
+
+  function restorePlay(): void {
+    if (!beforeHint) return
+    const saved = beforeHint
+    beforeHint = undefined
+    hintButton.setAttribute('aria-expanded', 'false')
+    selectCell(saved.selected)
+    setMode(saved.mode)
+    saved.focus.focus({ preventScroll: true })
+    // A long reveal can scroll the page below the board on a narrow screen.
+    window.scrollTo(saved.scroll)
   }
 
   root.addEventListener('keydown', (event) => {
@@ -173,9 +183,17 @@ export function mountPlayBoard(root: HTMLElement, game: GameState): void {
       return
     }
     const shortcut = playShortcut(event)
-    if (!shortcut) return
+    if (
+      !shortcut ||
+      (hint.element.contains(target) && shortcut.kind !== 'hint')
+    )
+      return
     event.preventDefault()
     switch (shortcut.kind) {
+      case 'hint':
+        if (beforeHint) hint.advance()
+        else openHint(target)
+        break
       case 'move': {
         const row = Math.max(
           0,
