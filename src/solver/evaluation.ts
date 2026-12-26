@@ -65,7 +65,14 @@ export function evaluatePuzzle(givens: ArrayLike<number>): PuzzleEvaluation {
   const values = createBoard(givens)
   const status = analyzeSolutions(values).status
   if (status !== 'unique') return { status, difficulty: null, steps: [] }
+  return evaluateUniquePuzzle(values)
+}
 
+/** Run the same logical evaluation when the original has already been verified unique. */
+export function evaluateUniquePuzzle(
+  givens: ArrayLike<number>,
+): Extract<PuzzleEvaluation, { status: 'solved' | 'stalled' }> {
+  const values = createBoard(givens)
   const view = { values, candidates: computeBaseCandidates(values) }
   const steps: Step[] = []
   let highest = 0

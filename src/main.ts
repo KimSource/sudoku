@@ -38,7 +38,7 @@ let board: ReturnType<typeof mountPlayBoard> | undefined
 let refreshUpdate: (() => void) | undefined
 
 const menu = mountPlayMenu(view('play-menu'), settings, refreshSettings)
-const newGame = createNewGameDialog(games, showGame)
+const newGame = createNewGameDialog(games, settings, showGame)
 const newGameButton = button(en.newGame.title, () =>
   newGame.open(newGameButton),
 )
@@ -62,7 +62,7 @@ function showGame(): void {
   if (!current) return
   if (board) board.dispose()
   else play.replaceChildren()
-  difficulty.textContent = en.newGame.difficulties[current.example.difficulty]
+  difficulty.textContent = en.newGame.difficulties[current.difficulty]
   difficulty.hidden = false
   board = mountPlayBoard(
     play,

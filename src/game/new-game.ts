@@ -1,17 +1,26 @@
+import type { Board } from '../domain/board'
+import type { Difficulty } from '../solver/evaluation'
 import type { ExampleSelection } from './examples'
-import type { GameState } from './state'
+import { GameState, PuzzleValidationError } from './state'
 
 export interface ActiveGame {
   readonly game: GameState
-  readonly example: ExampleSelection
+  readonly difficulty: Difficulty
+  readonly example?: ExampleSelection
 }
 
 type PrepareGame = (
   example: ExampleSelection,
   signal: AbortSignal,
 ) => Promise<GameState>
-type PreparationResult =
-  'started' | 'confirm' | 'failed' | 'cancelled' | 'ignored'
+export type PreparationResult =
+  | 'started'
+  | 'confirm'
+  | 'failed'
+  | 'cancelled'
+  | 'ignored'
+  | PuzzleValidationError['status']
+type PrepareCustom = typeof GameState.prepareCustomPuzzle
 
 /** Owns the current game and stages a validated replacement until confirmation. */
 export class NewGameController {
@@ -19,32 +28,51 @@ export class NewGameController {
   #request: AbortController | undefined
   #replacement: ActiveGame | undefined
   readonly #prepare: PrepareGame
+  readonly #prepareCustom: PrepareCustom
 
-  constructor(prepare: PrepareGame) {
+  constructor(
+    prepare: PrepareGame,
+    prepareCustom: PrepareCustom = GameState.prepareCustomPuzzle,
+  ) {
     this.#prepare = prepare
+    this.#prepareCustom = prepareCustom
   }
 
   get current(): ActiveGame | undefined {
     return this.#current
   }
 
-  async request(selection: ExampleSelection): Promise<PreparationResult> {
+  request(selection: ExampleSelection): Promise<PreparationResult> {
+    const example = { ...selection }
+    return this.#stage(async (signal) => ({
+      game: await this.#prepare(example, signal),
+      difficulty: example.difficulty,
+      example,
+    }))
+  }
+
+  requestCustom(givens: Board): Promise<PreparationResult> {
+    return this.#stage((signal) => this.#prepareCustom(givens.slice(), signal))
+  }
+
+  async #stage(
+    prepare: (signal: AbortSignal) => Promise<ActiveGame>,
+  ): Promise<PreparationResult> {
     if (this.#request || this.#replacement) return 'ignored'
     const request = new AbortController()
-    const example = { ...selection }
     this.#request = request
     try {
-      const game = await this.#prepare(example, request.signal)
+      const next = await prepare(request.signal)
       if (this.#request !== request) return 'cancelled'
-      const next = { game, example }
       if (this.#current) {
         this.#replacement = next
         return 'confirm'
       }
       this.#current = next
       return 'started'
-    } catch {
-      return this.#request === request ? 'failed' : 'cancelled'
+    } catch (error) {
+      if (this.#request !== request) return 'cancelled'
+      return error instanceof PuzzleValidationError ? error.status : 'failed'
     } finally {
       if (this.#request === request) this.#request = undefined
     }

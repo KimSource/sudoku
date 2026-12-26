@@ -17,15 +17,24 @@ import {
 import {
   analyzeSolutions,
   findConflicts,
+  isComplete,
   type Conflict,
 } from '../domain/validation'
 import type { Elimination, SolverView } from '../domain/solver-types'
 import { verifyElimination } from '../solver/engine'
+import type { Difficulty } from '../solver/evaluation'
 import { packCell, unpackCell, unpackBoard } from './cell'
+import { validateInWorker } from './custom-worker'
 import { immutableElimination, removeAcceptedCandidates } from './eliminations'
 
 export const HISTORY_LIMIT = 500
 const NO_ELIMINATIONS: readonly Elimination[] = Object.freeze([])
+const CHECKED_IN_WORKER = Symbol('checked in local worker')
+
+interface WorkerAnswer {
+  readonly token: typeof CHECKED_IN_WORKER
+  readonly solution: Uint8Array
+}
 
 interface Snapshot {
   readonly cells: Uint16Array
@@ -69,15 +78,58 @@ export class GameState {
   #past: Snapshot[] = []
   #future: Snapshot[] = []
 
-  constructor(givens: ArrayLike<number>) {
+  constructor(givens: ArrayLike<number>, verified?: WorkerAnswer) {
     this.#givens = createBoard(givens)
-    const result = analyzeSolutions(this.#givens)
-    if (result.status !== 'unique')
-      throw new PuzzleValidationError(result.status)
-    this.#answer = result.solution
+    if (verified?.token === CHECKED_IN_WORKER) {
+      const answer = createBoard(verified.solution)
+      if (
+        !isComplete(answer) ||
+        !this.#givens.every(
+          (given, cell) => given === 0 || given === answer[cell],
+        )
+      ) {
+        throw new Error('Invalid answer from puzzle validation')
+      }
+      this.#answer = answer
+    } else {
+      const result = analyzeSolutions(this.#givens)
+      if (result.status !== 'unique')
+        throw new PuzzleValidationError(result.status)
+      this.#answer = result.solution
+    }
     this.#present = {
       cells: Uint16Array.from(this.#givens),
       eliminations: NO_ELIMINATIONS,
+    }
+  }
+
+  /** Only the app-owned worker can supply the private constructor capability. */
+  static async prepareCustomPuzzle(
+    givens: ArrayLike<number>,
+    signal: AbortSignal,
+  ): Promise<{ game: GameState; difficulty: Difficulty }> {
+    const original = createBoard(givens)
+    const result = await validateInWorker(original, signal)
+    signal.throwIfAborted()
+    if (
+      result.status === 'invalid' ||
+      result.status === 'no-solution' ||
+      result.status === 'multiple'
+    ) {
+      throw new PuzzleValidationError(result.status)
+    }
+    if (result.status !== 'unique')
+      throw new Error('Invalid response from puzzle validation')
+    const { difficulty, solution } = result
+    if (
+      !['easy', 'normal', 'hard', 'unclassified'].includes(difficulty) ||
+      !(solution instanceof Uint8Array)
+    ) {
+      throw new Error('Invalid response from puzzle validation')
+    }
+    return {
+      game: new GameState(original, { token: CHECKED_IN_WORKER, solution }),
+      difficulty,
     }
   }
 

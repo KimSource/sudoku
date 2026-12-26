@@ -385,13 +385,63 @@ h1 {
 }
 
 .new-game-choices:not([hidden]),
-.new-game-confirmation:not([hidden]) {
+.new-game-confirmation:not([hidden]),
+.new-game-pane:not([hidden]) {
   display: grid;
   gap: 0.75rem;
 }
 
-.new-game-confirmation p {
+.new-game-confirmation p,
+.new-game-pane h3,
+.new-game-pane p {
   margin: 0;
+}
+
+.new-game-actions:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+
+.new-game-content > .new-game-actions {
+  margin-top: 0.75rem;
+}
+
+.new-game-pane p {
+  color: var(--color-secondary-text);
+  font-size: 0.875rem;
+}
+
+.new-game-pane .setting-choice {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.new-game-pane textarea {
+  width: 100%;
+  padding: 0.625rem;
+  border: 1px solid var(--color-grid-line);
+  border-radius: 0.375rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 1rem;
+  resize: vertical;
+}
+
+.new-game-editor-dialog {
+  width: min(calc(100% - 1.5rem), 44rem);
+}
+
+.puzzle-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(11rem, 14rem);
+  align-items: start;
+  gap: 0.75rem;
+}
+
+.puzzle-editor-controls {
+  display: grid;
+  gap: 0.625rem;
 }
 
 .new-game-primary {
@@ -699,6 +749,10 @@ button:focus-visible {
   .keypad {
     grid-template-columns: repeat(9, minmax(0, 1fr));
     gap: 0.25rem;
+  }
+
+  .puzzle-editor {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .hint-panel:not([hidden]) + .play-controls {

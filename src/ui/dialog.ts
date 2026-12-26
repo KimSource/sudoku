@@ -36,10 +36,13 @@ export function createDialog(
       return
     const controls = Array.from(
       element.querySelectorAll<HTMLElement>(
-        'button:not(:disabled), select:not(:disabled), input:not(:disabled), textarea:not(:disabled)',
+        'button:not(:disabled), select:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
       ),
     ).filter(
-      (control) => control.tabIndex >= 0 && control.getClientRects().length > 0,
+      (control) =>
+        control.tabIndex >= 0 &&
+        control.getClientRects().length > 0 &&
+        !control.closest('[inert]'),
     )
     const first = controls[0]
     const last = controls.at(-1)

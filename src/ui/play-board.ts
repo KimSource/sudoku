@@ -1,16 +1,9 @@
-import {
-  DIGITS,
-  SIZE,
-  cellId,
-  columnOf,
-  rowOf,
-  type CellId,
-  type Digit,
-} from '../domain/board'
+import { DIGITS, type CellId, type Digit } from '../domain/board'
 import { isComplete } from '../domain/validation'
 import type { GameState } from '../game/state'
 import type { SettingsState } from '../settings/state'
 import { createBoardFrame } from './board-frame'
+import { createBoardGrid } from './board-grid'
 import { renderBoard } from './board-view'
 import { button, setAvailable } from './button'
 import { en } from './en'
@@ -34,38 +27,12 @@ export function mountPlayBoard(
   onCompletion: (complete: boolean) => void,
 ) {
   const { givens } = game.snapshot()
-  const cells: HTMLElement[] = []
-  let selected: CellId | undefined
-  let tabStop = 0
   let mode: Mode = 'number'
   let beforeHint: PlayContext | undefined
   const listeners = new AbortController()
 
-  const grid = document.createElement('div')
-  grid.className = 'board'
-  grid.setAttribute('role', 'grid')
-  grid.setAttribute('aria-label', en.board)
-  const board = createBoardFrame(grid)
-
-  for (let row = 0; row < SIZE; row++) {
-    const gridRow = document.createElement('div')
-    gridRow.className = 'board-row'
-    gridRow.setAttribute('role', 'row')
-    for (let column = 0; column < SIZE; column++) {
-      const id = cellId(row, column)
-      const cell = document.createElement('div')
-      cell.className = 'board-cell'
-      cell.setAttribute('role', 'gridcell')
-      cell.setAttribute('aria-selected', 'false')
-      cell.tabIndex = id === tabStop ? 0 : -1
-      if (givens[id] !== 0) cell.setAttribute('aria-readonly', 'true')
-      cell.addEventListener('focus', () => selectCell(id))
-      cell.addEventListener('click', () => cell.focus({ preventScroll: true }))
-      cells.push(cell)
-      gridRow.append(cell)
-    }
-    grid.append(gridRow)
-  }
+  const grid = createBoardGrid(en.board, selectCell, givens)
+  const board = createBoardFrame(grid.element)
 
   const controls = document.createElement('div')
   controls.className = 'play-controls'
@@ -109,13 +76,6 @@ export function mountPlayBoard(
   root.append(board.element, side)
 
   function selectCell(id: CellId | undefined): void {
-    if (selected === id) return
-    cells[tabStop].tabIndex = -1
-    cells[tabStop].setAttribute('aria-selected', 'false')
-    selected = id
-    tabStop = id ?? 0
-    cells[tabStop].tabIndex = 0
-    cells[tabStop].setAttribute('aria-selected', String(id !== undefined))
     const editable = id !== undefined && givens[id] === 0
     for (const control of digitButtons) setAvailable(control, editable)
     setAvailable(erase, editable)
@@ -129,6 +89,7 @@ export function mountPlayBoard(
   }
 
   function enterDigit(digit: Digit): void {
+    const { selected } = grid
     if (selected === undefined) return
     edit(
       mode === 'number'
@@ -142,6 +103,7 @@ export function mountPlayBoard(
   }
 
   function eraseCell(): void {
+    const { selected } = grid
     if (selected !== undefined) edit(game.clearCell(selected))
   }
 
@@ -154,9 +116,9 @@ export function mountPlayBoard(
   function render(): void {
     const current = settings.current
     const view = game.boardView()
-    renderBoard(cells, givens, view, {
+    renderBoard(grid.cells, givens, view, {
       settings: current,
-      selected,
+      selected: grid.selected,
       mismatches: current.assist.wrongAnswer
         ? new Set(game.wrongCells())
         : undefined,
@@ -181,7 +143,7 @@ export function mountPlayBoard(
       return
     }
     beforeHint = {
-      selected,
+      selected: grid.selected,
       mode,
       focus,
       scroll: {
@@ -199,7 +161,7 @@ export function mountPlayBoard(
     const saved = beforeHint
     beforeHint = undefined
     hintButton.setAttribute('aria-expanded', 'false')
-    selectCell(saved.selected)
+    grid.select(saved.selected)
     setMode(saved.mode)
     saved.focus.focus({ preventScroll: true })
     // A long reveal can scroll the page below the board on a narrow screen.
@@ -235,18 +197,9 @@ export function mountPlayBoard(
           if (beforeHint) hint.advance()
           else openHint(target)
           break
-        case 'move': {
-          const row = Math.max(
-            0,
-            Math.min(SIZE - 1, rowOf(tabStop) + shortcut.row),
-          )
-          const column = Math.max(
-            0,
-            Math.min(SIZE - 1, columnOf(tabStop) + shortcut.column),
-          )
-          cells[cellId(row, column)].focus()
+        case 'move':
+          grid.move(shortcut.row, shortcut.column)
           break
-        }
         case 'digit':
           enterDigit(shortcut.digit)
           break
