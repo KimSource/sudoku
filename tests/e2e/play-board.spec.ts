@@ -71,6 +71,10 @@ test('supports roving focus and shortcuts only in the game', async ({
   const first = cell(page, 1, 1)
   const selected = cell(page, 2, 2)
   await page.keyboard.press('Tab')
+  await expect(
+    page.getByRole('button', { name: 'More', exact: true }),
+  ).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(first).toBeFocused()
   await page.keyboard.press('ArrowLeft')
   await expect(first).toBeFocused()

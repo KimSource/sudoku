@@ -8,6 +8,8 @@ import {
   type Digit,
 } from '../domain/board'
 import type { GameState } from '../game/state'
+import type { SettingsState } from '../settings/state'
+import { createBoardFrame } from './board-frame'
 import { renderBoard } from './board-view'
 import { button, setAvailable } from './button'
 import { en } from './en'
@@ -23,7 +25,12 @@ interface PlayContext {
   readonly scroll: ScrollToOptions
 }
 
-export function mountPlayBoard(root: HTMLElement, game: GameState): void {
+export function mountPlayBoard(
+  root: HTMLElement,
+  game: GameState,
+  settings: SettingsState,
+  overlays: { readonly modalOpen: boolean; openHelp(focus: HTMLElement): void },
+) {
   const { givens } = game.snapshot()
   const cells: HTMLElement[] = []
   let selected: CellId | undefined
@@ -35,6 +42,7 @@ export function mountPlayBoard(root: HTMLElement, game: GameState): void {
   grid.className = 'board'
   grid.setAttribute('role', 'grid')
   grid.setAttribute('aria-label', en.board)
+  const board = createBoardFrame(grid)
 
   for (let row = 0; row < SIZE; row++) {
     const gridRow = document.createElement('div')
@@ -88,14 +96,14 @@ export function mountPlayBoard(root: HTMLElement, game: GameState): void {
   hintButton.className = 'open-hint'
   hintButton.setAttribute('aria-expanded', 'false')
   hintButton.setAttribute('aria-keyshortcuts', 'H')
-  const hint = createHintPanel(game, render, restorePlay)
+  const hint = createHintPanel(game, settings, render, restorePlay)
   hintButton.setAttribute('aria-controls', hint.element.id)
   controls.append(instructions, keypad, modes, actions, hintButton)
 
   const side = document.createElement('div')
   side.className = 'play-side'
   side.append(hint.element, controls)
-  root.append(grid, side)
+  root.append(board.element, side)
 
   function selectCell(id: CellId | undefined): void {
     if (selected === id) return
@@ -108,6 +116,7 @@ export function mountPlayBoard(root: HTMLElement, game: GameState): void {
     const editable = id !== undefined && givens[id] === 0
     for (const control of digitButtons) setAvailable(control, editable)
     setAvailable(erase, editable)
+    render()
   }
 
   function setMode(next: Mode): void {
@@ -120,7 +129,11 @@ export function mountPlayBoard(root: HTMLElement, game: GameState): void {
     if (selected === undefined) return
     edit(
       mode === 'number'
-        ? game.setNumber(selected, digit)
+        ? game.setNumber(
+            selected,
+            digit,
+            settings.current.assist.autoCleanNotes,
+          )
         : game.toggleNote(selected, digit),
     )
   }
@@ -136,10 +149,26 @@ export function mountPlayBoard(root: HTMLElement, game: GameState): void {
   }
 
   function render(): void {
-    renderBoard(cells, game.snapshot(), hint.disclosure)
+    const current = settings.current
+    renderBoard(cells, givens, game.boardView(), {
+      settings: current,
+      selected,
+      mismatches: current.assist.wrongAnswer
+        ? new Set(game.wrongCells())
+        : undefined,
+      hint: hint.disclosure,
+    })
     const { past, future } = game.historyCounts()
     setAvailable(undo, past > 0)
     setAvailable(redo, future > 0)
+  }
+
+  function refreshSettings(): void {
+    const { theme, notation, showCoordinates } = settings.current
+    document.documentElement.dataset.theme = theme
+    board.setCoordinates(notation, showCoordinates)
+    hint.refreshNotation()
+    render()
   }
 
   function openHint(focus: HTMLElement): void {
@@ -176,6 +205,7 @@ export function mountPlayBoard(root: HTMLElement, game: GameState): void {
   root.addEventListener('keydown', (event) => {
     const target = event.target
     if (
+      overlays.modalOpen ||
       !(target instanceof HTMLElement) ||
       target.isContentEditable ||
       target.closest('input, textarea, select, [role="textbox"]')
@@ -185,11 +215,16 @@ export function mountPlayBoard(root: HTMLElement, game: GameState): void {
     const shortcut = playShortcut(event)
     if (
       !shortcut ||
-      (hint.element.contains(target) && shortcut.kind !== 'hint')
+      (hint.element.contains(target) &&
+        shortcut.kind !== 'hint' &&
+        shortcut.kind !== 'help')
     )
       return
     event.preventDefault()
     switch (shortcut.kind) {
+      case 'help':
+        overlays.openHelp(target)
+        break
       case 'hint':
         if (beforeHint) hint.advance()
         else openHint(target)
@@ -227,5 +262,6 @@ export function mountPlayBoard(root: HTMLElement, game: GameState): void {
   for (const control of digitButtons) setAvailable(control, false)
   setAvailable(erase, false)
   setMode(mode)
-  render()
+  refreshSettings()
+  return { refreshSettings }
 }

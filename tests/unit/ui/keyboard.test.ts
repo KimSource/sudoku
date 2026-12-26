@@ -21,6 +21,7 @@ describe('play keyboard shortcuts', () => {
     expect(key('9')).toEqual({ kind: 'digit', digit: 9 })
     expect(key('M')).toEqual({ kind: 'mode' })
     expect(key('H')).toEqual({ kind: 'hint' })
+    expect(key('?', { shiftKey: true })).toEqual({ kind: 'help' })
   })
 
   it('recognizes the supported history modifiers', () => {
@@ -35,6 +36,7 @@ describe('play keyboard shortcuts', () => {
   it('leaves composition, unrelated modified keys, and zero alone', () => {
     expect(key('h', { isComposing: true })).toBeUndefined()
     expect(key('h', { ctrlKey: true })).toBeUndefined()
+    expect(key('?', { shiftKey: true, isComposing: true })).toBeUndefined()
     expect(key('ArrowLeft', { altKey: true })).toBeUndefined()
     expect(key('1', { metaKey: true })).toBeUndefined()
     expect(key('z', { ctrlKey: true, metaKey: true })).toBeUndefined()

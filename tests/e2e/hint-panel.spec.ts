@@ -39,7 +39,9 @@ test('reveals Pointing in order and applies only an explicit, undoable step', as
   await expect(page.getByRole('group', { name: 'Digit keypad' })).toBeVisible()
   await expect(area).toHaveCount(0)
   await expect(evidence).toHaveCount(0)
-  await expect(panel.getByText(/block 4|R4C2|remove 5/i)).toHaveCount(0)
+  await expect(panel.getByText(/block 4|row 4 column 2|remove 5/i)).toHaveCount(
+    0,
+  )
   await expect(apply).toHaveCount(0)
 
   await next.click()
@@ -49,10 +51,12 @@ test('reveals Pointing in order and applies only an explicit, undoable step', as
   await expect(cell(page, 9, 2)).toHaveClass(/hint-area/)
   await expect(cell(page, 1, 3)).not.toHaveClass(/hint-area/)
   await expect(candidates).toHaveCount(0)
-  await expect(panel.getByText(/R4C2|remove 5/i)).toHaveCount(0)
+  await expect(panel.getByText(/row 4 column 2|remove 5/i)).toHaveCount(0)
 
   await page.keyboard.press('h')
-  await expect(panel.getByText('Look for 5 in R4C2 and R5C2.')).toBeVisible()
+  await expect(
+    panel.getByText('Look for 5 in row 4 column 2 and row 5 column 2.'),
+  ).toBeVisible()
   await expect(evidence).toHaveCount(2)
   await expect(candidates).toHaveCount(2)
   await expect(cell(page, 4, 2).locator('.hint-candidate')).toHaveText('5')
@@ -76,7 +80,9 @@ test('reveals Pointing in order and applies only an explicit, undoable step', as
     panel.getByText(/Every position for 5 in block 4 is in column 2/),
   ).toBeVisible()
   await expect(
-    panel.getByText('Remove 5 from R1C2, R2C2, and R3C2.'),
+    panel.getByText(
+      'Remove 5 from row 1 column 2, row 2 column 2, and row 3 column 2.',
+    ),
   ).toBeVisible()
   await expect(removals).toHaveCount(3)
   for (const row of [1, 2, 3]) {
@@ -120,14 +126,14 @@ test('reveals Pointing in order and applies only an explicit, undoable step', as
   await expect(
     panel.getByRole('heading', { name: 'Hidden Single' }),
   ).toBeVisible()
-  await expect(panel.getByText(/row 3|R3C7/)).toHaveCount(0)
+  await expect(panel.getByText(/row 3/)).toHaveCount(0)
   await next.click()
   await expect(panel.getByText('Look in row 3.')).toBeVisible()
   const hiddenSingle = cell(page, 3, 7)
   await next.click()
   await expect(hiddenSingle.locator('.hint-candidate')).toHaveText('5')
   await next.click()
-  await expect(panel.getByText('Place 5 in R3C7.')).toBeVisible()
+  await expect(panel.getByText('Place 5 in row 3 column 7.')).toBeVisible()
   await expect(placement).toHaveCount(1)
   await expect(hiddenSingle.locator('.hint-place')).toHaveText('5')
   await expect(hiddenSingle).toHaveAccessibleName(/empty.*proposes placing 5/)
@@ -219,7 +225,7 @@ test('reports readiness failures and ignores H during composition and outside pl
       'The current entries leave no solution. Review your entries.',
     ),
   ).toBeVisible()
-  await expect(panel.getByText(/R1C1|\b9\b/)).toHaveCount(0)
+  await expect(panel.getByText(/row 1 column 1|\b9\b/)).toHaveCount(0)
   await panel.getByRole('button', { name: 'Close hint' }).click()
   await page.keyboard.press('u')
 
@@ -234,7 +240,9 @@ test('reports readiness failures and ignores H during composition and outside pl
   await first.click()
   await page.keyboard.press('9')
   await page.keyboard.press('h')
-  await expect(panel.getByText(/R3C2 has no possible digit/)).toBeVisible()
+  await expect(
+    panel.getByText(/row 3 column 2 has no possible digit/),
+  ).toBeVisible()
 })
 
 for (const width of [320, 390]) {

@@ -1,0 +1,62 @@
+import { button } from './button'
+import { en } from './en'
+
+export function createDialog(id: string, label: string, content: HTMLElement) {
+  const element = document.createElement('dialog')
+  element.id = id
+  element.className = 'app-dialog'
+  let opener: HTMLElement | undefined
+
+  const title = document.createElement('h2')
+  title.id = `${id}-title`
+  title.tabIndex = -1
+  title.textContent = label
+  element.setAttribute('aria-labelledby', title.id)
+
+  const header = document.createElement('header')
+  header.className = 'dialog-header'
+  header.append(
+    title,
+    button(en.close, () => element.close()),
+  )
+  content.classList.add('dialog-content')
+  element.append(header, content)
+
+  element.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab' || event.isComposing || event.defaultPrevented)
+      return
+    const controls = Array.from(
+      element.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), select:not(:disabled), input:not(:disabled), textarea:not(:disabled)',
+      ),
+    ).filter(
+      (control) => control.tabIndex >= 0 && control.getClientRects().length > 0,
+    )
+    const first = controls[0]
+    const last = controls.at(-1)
+    const active = document.activeElement
+    if (event.shiftKey && (active === first || active === title)) {
+      event.preventDefault()
+      last?.focus()
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault()
+      first?.focus()
+    }
+  })
+
+  element.addEventListener('close', () => {
+    opener?.focus({ preventScroll: true })
+    opener = undefined
+  })
+
+  return {
+    element,
+    open(focus: HTMLElement): void {
+      if (element.open) return
+      opener = focus
+      element.showModal()
+      element.scrollTop = 0
+      title.focus({ preventScroll: true })
+    },
+  }
+}

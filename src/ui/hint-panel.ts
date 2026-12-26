@@ -1,20 +1,25 @@
 import {
   requestHint,
   type HintDisclosure,
+  type HintRequest,
   type HintSession,
 } from '../game/hint'
 import type { GameState } from '../game/state'
+import type { SettingsState } from '../settings/state'
 import { button, setAvailable } from './button'
 import { en } from './en'
 import { hintDetails, hintMessage } from './hint-text'
 
 export function createHintPanel(
   game: GameState,
+  settings: SettingsState,
   onPreview: () => void,
   onClose: () => void,
 ) {
   let session: HintSession | undefined
   let disclosure: HintDisclosure | undefined
+  let failure: Exclude<HintRequest, { kind: 'hint' }> | undefined
+  let notation = settings.current.notation
 
   const element = document.createElement('section')
   element.id = 'hint-panel'
@@ -59,6 +64,7 @@ export function createHintPanel(
     session?.close()
     session = undefined
     disclosure = undefined
+    failure = undefined
   }
 
   function showMessage(message: string): void {
@@ -70,20 +76,27 @@ export function createHintPanel(
     onPreview()
   }
 
-  function showDisclosure(hint: HintDisclosure): void {
-    disclosure = hint
+  function disclosureText(hint: HintDisclosure): void {
     const technique = document.createElement('h3')
     technique.textContent = en.hint.technique[hint.technique]
-    content.replaceChildren(technique, ...hintDetails(hint).map(paragraph))
-    next.hidden = false
-    direct.hidden = hint.stage === 1
-    setAvailable(next, hint.stage < 5)
-    apply.hidden = hint.stage !== 5
+    content.replaceChildren(
+      technique,
+      ...hintDetails(hint, notation).map(paragraph),
+    )
     if (hint.stage === 5) {
       const notice = paragraph(en.hint.readyToApply)
       notice.className = 'visually-hidden'
       content.append(notice)
     }
+  }
+
+  function showDisclosure(hint: HintDisclosure): void {
+    disclosure = hint
+    disclosureText(hint)
+    next.hidden = false
+    direct.hidden = hint.stage === 1
+    setAvailable(next, hint.stage < 5)
+    apply.hidden = hint.stage !== 5
     onPreview()
   }
 
@@ -97,7 +110,8 @@ export function createHintPanel(
       if (initial) showDisclosure(initial)
       else showMessage(en.hint.stale)
     } else {
-      showMessage(hintMessage(result))
+      showMessage(hintMessage(result, notation))
+      failure = result
     }
     focus()
   }
@@ -120,7 +134,7 @@ export function createHintPanel(
 
   function applyHint(): void {
     if (disclosure?.stage !== 5 || !session) return
-    const result = session.apply()
+    const result = session.apply(settings.current.assist.autoCleanNotes)
     if (result === 'applied') close()
     else if (result === 'stale') invalidate()
   }
@@ -144,6 +158,13 @@ export function createHintPanel(
     open,
     focus,
     advance,
+    refreshNotation(): void {
+      if (notation === settings.current.notation) return
+      notation = settings.current.notation
+      if (disclosure) disclosureText(disclosure)
+      else if (failure)
+        content.replaceChildren(paragraph(hintMessage(failure, notation)))
+    },
     validate(): void {
       if (session && !session.current()) invalidate()
     },

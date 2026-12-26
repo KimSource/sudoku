@@ -1,12 +1,8 @@
-import {
-  SIZE,
-  columnOf,
-  rowOf,
-  type CellId,
-  type UnitId,
-} from '../domain/board'
+import { SIZE, type CellId, type UnitId } from '../domain/board'
 import type { Effect, Evidence } from '../domain/solver-types'
 import type { HintDisclosure, HintRequest } from '../game/hint'
+import type { CoordinateNotation } from '../settings/state'
+import { axisLabel, cellCoordinate } from './coordinates'
 import { en } from './en'
 
 const listFormat = new Intl.ListFormat('en', { type: 'conjunction' })
@@ -15,17 +11,25 @@ export function hintList(values: readonly (string | number)[]): string {
   return listFormat.format(values.map(String))
 }
 
-function coordinate(cell: CellId): string {
-  return en.hint.coordinate(rowOf(cell) + 1, columnOf(cell) + 1)
+function coordinateFor(notation: CoordinateNotation) {
+  return (cell: CellId) => cellCoordinate(cell, notation, en.hint.coordinate)
 }
 
-function unitName(unit: UnitId): string {
-  if (unit < SIZE) return en.hint.row(unit + 1)
-  if (unit < 2 * SIZE) return en.hint.column(unit - SIZE + 1)
-  return en.hint.block(unit - 2 * SIZE + 1)
+function unitNameFor(notation: CoordinateNotation) {
+  return (unit: UnitId): string => {
+    if (unit >= 2 * SIZE) return en.hint.block(unit - 2 * SIZE + 1)
+    const row = unit < SIZE
+    const label = axisLabel(row ? 'row' : 'column', unit % SIZE, notation)
+    if (notation === 'r1c1') return label
+    return row ? en.hint.row(label) : en.hint.column(label)
+  }
 }
 
-function reasonText(reason: Evidence): string {
+function reasonText(
+  reason: Evidence,
+  coordinate: (cell: CellId) => string,
+  unitName: (unit: UnitId) => string,
+): string {
   switch (reason.kind) {
     case 'full-house':
       return en.hint.fullHouse(
@@ -56,7 +60,10 @@ function reasonText(reason: Evidence): string {
   }
 }
 
-function effectText(effects: readonly Effect[]): string[] {
+function effectText(
+  effects: readonly Effect[],
+  coordinate: (cell: CellId) => string,
+): string[] {
   const placements: string[] = []
   const removals = new Map<number, string[]>()
   for (const { kind, cell, digit } of effects) {
@@ -76,8 +83,13 @@ function effectText(effects: readonly Effect[]): string[] {
   ]
 }
 
-export function hintDetails(hint: HintDisclosure): string[] {
+export function hintDetails(
+  hint: HintDisclosure,
+  notation: CoordinateNotation,
+): string[] {
   const parts: string[] = []
+  const coordinate = coordinateFor(notation)
+  const unitName = unitNameFor(notation)
   if ('units' in hint)
     parts.push(en.hint.look(hintList(hint.units.map(unitName))))
   if ('cells' in hint) {
@@ -89,13 +101,19 @@ export function hintDetails(hint: HintDisclosure): string[] {
     )
   }
   if ('effects' in hint)
-    parts.push(reasonText(hint.reason), ...effectText(hint.effects))
+    parts.push(
+      reasonText(hint.reason, coordinate, unitName),
+      ...effectText(hint.effects, coordinate),
+    )
   return parts
 }
 
 export function hintMessage(
   result: Exclude<HintRequest, { kind: 'hint' }>,
+  notation: CoordinateNotation,
 ): string {
+  const coordinate = coordinateFor(notation)
+  const unitName = unitNameFor(notation)
   switch (result.kind) {
     case 'conflict': {
       const [{ unit, digit, cells }] = result.conflicts

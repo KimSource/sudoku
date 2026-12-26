@@ -1,14 +1,22 @@
 # Play board
 
-The play screen opens the fixed puzzle at `/sudoku/`. `GameState` validates its uniqueness at startup. The board reads placed values and manual memos from game snapshots. Givens are read-only, and automatic assists are off.
+The play screen opens the fixed puzzle at `/sudoku/`. `GameState` validates its uniqueness at startup. The board renders the current game view, and givens are read-only.
 
 Select a cell with touch, mouse, or keyboard focus before entering a digit. The grid has one tab stop. Arrow keys and WASD move within the board, and entry keeps the selection in place. The number row, numeric keypad, and screen keypad use the current Number or Memo mode. Use M to switch modes, Backspace or Delete to erase, and U or Y to undo or redo. Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, and Ctrl+Y also work inside the game controls. The board is square and stays above the controls on narrow screens.
 
 ## Hints
 
-Use Hint or H to reveal the technique, area, evidence candidates, and then the reason and exact targets. H and Next hint stop at the final stage. Apply records one undoable action, including removal of affected manual memos. Purple marks identify evidence, and orange marks show the proposed changes. Only candidates involved in the current hint are displayed temporarily.
+Use Hint or H to reveal the technique, area, evidence candidates, and then the reason and exact targets. H and Next hint stop at the final stage. Apply records one undoable action, including removal of affected manual memos. Purple marks identify evidence, and orange marks show the proposed changes. Hint candidates are visible during the preview even with automatic candidates turned off.
 
 The hint sits beside the board on desktop and replaces the input controls on narrow screens. Direct play restores the starting selection, input mode, focus, and scroll position while keeping the revealed marks available on the board. Close hint returns to the same controls and clears the marks. A board change that affects the proof clears the preview, and opening Hint again computes a fresh step. Memo-only edits keep the current reveal.
+
+## Settings
+
+Open More → Settings for coordinate notation, perimeter labels, theme, and assists. Natural notation, hidden perimeter labels, and the system theme are the defaults. R1C1 and Excel notation apply to grid cell names and hint descriptions. The board reserves the same space for axes whether they are visible or hidden. More → Keyboard shortcuts or Shift+/ opens shortcut help. Esc dismisses either dialog and returns focus to its opener.
+
+None is the default preset. Weak highlights peers and matching numbers and pencil marks. Medium adds automatic candidates and memo cleanup. Strong also marks duplicate entries, directly conflicting memos, and entries that differ from the solution. All eight options can be adjusted individually. Custom appears when the options differ from all presets.
+
+Shared manual and automatic digits use one memo glyph. Auto-only digits use muted text. Red identifies rule conflicts, and a dotted marker identifies an answer mismatch. A logical elimination alone leaves a manual memo in its normal style. Cleanup uses the current option for a number entry or hint placement and is part of that action's undo and redo. Changing settings leaves the puzzle and history intact. The app owns one in-memory settings state independent of the game.
 
 ## App updates
 
