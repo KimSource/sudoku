@@ -1,10 +1,14 @@
+import { en } from './ui/en'
+
 function requireElement<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id)
   if (!element) throw new Error(`Missing element: ${id}`)
   return element as T
 }
 
-export async function setupPwa(): Promise<void> {
+export async function setupPwa(
+  hasUnsavedProgress: () => boolean,
+): Promise<void> {
   if (import.meta.env.DEV || !('serviceWorker' in navigator)) return
 
   const status = requireElement('pwa-status')
@@ -12,24 +16,40 @@ export async function setupPwa(): Promise<void> {
   const prompt = requireElement('update-prompt')
   const apply = requireElement<HTMLButtonElement>('apply-update')
   const postpone = requireElement<HTMLButtonElement>('postpone-update')
+  const message = prompt.querySelector('p')
+  if (!message) throw new Error('Missing update prompt text')
+  check.textContent = en.update.check
+  prompt.setAttribute('aria-label', en.update.prompt)
+  message.textContent = en.update.available
+  apply.textContent = en.update.apply
+  postpone.textContent = en.update.later
+
   const workers = navigator.serviceWorker
   let registration: ServiceWorkerRegistration
   let applying = false
-  let changedInAnotherTab = false
+  let reloadPending = false
 
   function showUpdate(): void {
+    const deferred = hasUnsavedProgress()
     prompt.hidden = false
-    status.textContent = 'Update ready.'
+    apply.disabled = deferred || applying
+    status.textContent = deferred ? en.update.deferred : en.update.ready
   }
 
-  const initiallyControlled = Boolean(workers.controller)
+  let controlled = Boolean(workers.controller)
   workers.addEventListener('controllerchange', () => {
-    if (applying) {
+    const wasControlled = controlled
+    controlled = Boolean(workers.controller)
+    if (!controlled || (!applying && !wasControlled)) return
+
+    if (applying && !hasUnsavedProgress()) {
       window.location.reload()
-    } else if (initiallyControlled) {
-      changedInAnotherTab = true
-      showUpdate()
+      return
     }
+    applying = false
+    postpone.disabled = false
+    reloadPending = true
+    showUpdate()
   })
 
   try {
@@ -38,7 +58,7 @@ export async function setupPwa(): Promise<void> {
       updateViaCache: 'none',
     })
   } catch {
-    status.textContent = 'Offline setup unavailable. Try again online.'
+    status.textContent = en.update.offlineUnavailable
     return
   }
 
@@ -55,23 +75,23 @@ export async function setupPwa(): Promise<void> {
   if (registration.waiting) showUpdate()
 
   void workers.ready.then(() => {
-    if (prompt.hidden) status.textContent = 'Ready for offline use.'
+    if (prompt.hidden) status.textContent = en.update.offlineReady
   })
 
   check.hidden = false
   check.addEventListener('click', async () => {
-    if (registration.waiting || changedInAnotherTab) {
+    if (registration.waiting || reloadPending) {
       showUpdate()
       return
     }
     check.disabled = true
-    status.textContent = 'Checking for updates…'
+    status.textContent = en.update.checking
     try {
       await registration.update()
-      if (registration.waiting || changedInAnotherTab) showUpdate()
-      else if (!registration.installing) status.textContent = 'No update found.'
+      if (registration.waiting || reloadPending) showUpdate()
+      else if (!registration.installing) status.textContent = en.update.noUpdate
     } catch {
-      status.textContent = 'Could not check for updates. Try again online.'
+      status.textContent = en.update.checkFailed
     } finally {
       check.disabled = false
     }
@@ -79,23 +99,25 @@ export async function setupPwa(): Promise<void> {
 
   postpone.addEventListener('click', () => {
     prompt.hidden = true
-    status.textContent =
-      'Update postponed. Check for updates to apply it later.'
+    status.textContent = en.update.postponed
   })
 
   apply.addEventListener('click', () => {
     if (applying) return
-    // Before gameplay is added, connect this boundary to successful progress
-    // persistence. Do not activate or reload if saving fails.
+    // This game lives in memory. Keep the board and both history stacks intact.
+    if (hasUnsavedProgress()) {
+      showUpdate()
+      return
+    }
     const waiting = registration.waiting
     if (!waiting) {
-      if (changedInAnotherTab) window.location.reload()
+      if (reloadPending) window.location.reload()
       return
     }
     applying = true
     apply.disabled = true
     postpone.disabled = true
-    status.textContent = 'Applying update…'
+    status.textContent = en.update.applying
     waiting.postMessage({ type: 'SKIP_WAITING' })
   })
 }

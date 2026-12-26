@@ -10,15 +10,17 @@
   </head>
   <body>
     <main>
-      <h1>Sudoku</h1>
-      <p>Development setup</p>
-      <p id="pwa-status" role="status"></p>
-      <button id="check-update" type="button" hidden>Check for updates</button>
-      <section id="update-prompt" aria-label="App update" hidden>
-        <p>A new version is available.</p>
-        <button id="apply-update" type="button">Update now</button>
-        <button id="postpone-update" type="button">Later</button>
-      </section>
+      <h1 id="app-title"></h1>
+      <div id="play"></div>
+      <footer class="app-updates">
+        <p id="pwa-status" role="status"></p>
+        <button id="check-update" type="button" hidden></button>
+        <section id="update-prompt" hidden>
+          <p></p>
+          <button id="apply-update" type="button"></button>
+          <button id="postpone-update" type="button"></button>
+        </section>
+      </footer>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

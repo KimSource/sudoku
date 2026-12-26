@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('a waiting update is opt-in, and the new build reopens offline', async ({
+test('a waiting update is opt-in, protects game history, and reopens offline', async ({
   page,
   context,
   request,
@@ -35,6 +35,10 @@ test('a waiting update is opt-in, and the new build reopens offline', async ({
   await second.goto('/sudoku/')
   await expect(second.locator('html')).toHaveAttribute('data-build', 'a')
 
+  const playing = await context.newPage()
+  await playing.goto('/sudoku/')
+  await expect(playing.locator('html')).toHaveAttribute('data-build', 'a')
+
   await context.setOffline(true)
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-build', 'a')
@@ -50,10 +54,44 @@ test('a waiting update is opt-in, and the new build reopens offline', async ({
 
   await page.getByRole('button', { name: 'Check for updates' }).click()
   await expect(page.getByRole('button', { name: 'Update now' })).toBeVisible()
+
+  await playing.getByRole('button', { name: 'Check for updates' }).click()
+  const applyWhilePlaying = playing.getByRole('button', { name: 'Update now' })
+  await expect(applyWhilePlaying).toBeEnabled()
+  const cell = playing.getByRole('gridcell', { name: /^Row 1, column 1,/ })
+  await cell.click()
+  await playing.keyboard.press('5')
+  await playing.keyboard.press('u')
+  await expect(cell).toBeEmpty()
+  const redo = playing.getByRole('button', { name: 'Redo' })
+  await expect(redo).toBeEnabled()
+  await applyWhilePlaying.click()
+  await expect(playing.getByRole('status')).toContainText('Update deferred')
+  await expect(applyWhilePlaying).toBeDisabled()
+  expect(
+    await playing.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration()
+      return registration?.waiting?.state
+    }),
+  ).toBe('installed')
+  await playing.getByRole('button', { name: 'Later' }).click()
+  await expect(applyWhilePlaying).toBeHidden()
+
   await page.getByRole('button', { name: 'Update now' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-build', 'b')
   await expect(second.locator('html')).toHaveAttribute('data-build', 'a')
   await expect(second.getByRole('button', { name: 'Update now' })).toBeVisible()
+
+  await expect(applyWhilePlaying).toBeVisible()
+  await expect(applyWhilePlaying).toBeDisabled()
+  await applyWhilePlaying.dispatchEvent('click')
+  await expect(playing.getByRole('status')).toContainText('Update deferred')
+  await expect(playing.locator('html')).toHaveAttribute('data-build', 'a')
+  await redo.click()
+  await expect(cell).toHaveAccessibleName('Row 1, column 1, entered 5')
+
+  await second.getByRole('button', { name: 'Update now' }).click()
+  await expect(second.locator('html')).toHaveAttribute('data-build', 'b')
 
   await context.setOffline(true)
   const reopened = await context.newPage()

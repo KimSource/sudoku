@@ -1,0 +1,37 @@
+export const en = {
+  title: 'Sudoku',
+  board: 'Sudoku board',
+  instructions: 'Select a cell, then enter a number or memo.',
+  keypad: 'Digit keypad',
+  mode: 'Entry mode',
+  number: 'Number',
+  memo: 'Memo',
+  erase: 'Erase',
+  undo: 'Undo',
+  redo: 'Redo',
+  cell: {
+    at: (row: number, column: number, content: string) =>
+      `Row ${row}, column ${column}, ${content}`,
+    given: (digit: number) => `given ${digit}`,
+    number: (digit: number) => `entered ${digit}`,
+    notes: (digits: readonly number[]) => `memos ${digits.join(', ')}`,
+    empty: 'empty',
+  },
+  update: {
+    check: 'Check for updates',
+    prompt: 'App update',
+    available: 'A new version is available.',
+    apply: 'Update now',
+    later: 'Later',
+    ready: 'Update ready.',
+    offlineUnavailable: 'Offline setup unavailable. Try again online.',
+    offlineReady: 'Ready for offline use.',
+    checking: 'Checking for updates…',
+    noUpdate: 'No update found.',
+    checkFailed: 'Could not check for updates. Try again online.',
+    postponed: 'Update postponed. Check for updates to apply it later.',
+    applying: 'Applying update…',
+    deferred:
+      'Update deferred to protect your current game and undo/redo history.',
+  },
+}
