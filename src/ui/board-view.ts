@@ -11,7 +11,7 @@ import type { HintDisclosure } from '../game/hint'
 import type { BoardView } from '../game/state'
 import type { Settings } from '../settings/state'
 import { cellCoordinate } from './coordinates'
-import { en } from './en'
+import { t } from '../i18n'
 import { hintList } from './hint-text'
 
 export function renderBoard(
@@ -28,6 +28,7 @@ export function renderBoard(
   const { values, manualNotes } = view
   const { settings, selected, mismatches, hint } = display
   const { assist } = settings
+  const m = t()
   const peers =
     assist.selectedPeers && selected !== undefined ? PEERS[selected] : []
   const selectedValue = selected === undefined ? 0 : values[selected]
@@ -78,12 +79,12 @@ export function renderBoard(
     cell.classList.toggle('hint-area', area.has(id))
     cell.classList.toggle('hint-evidence', isEvidence)
     const details: string[] = []
-    let content = en.cell.empty
+    let content = m.cell.empty
     if (value !== 0) {
       cell.textContent = String(value)
-      content = givens[id] ? en.cell.given(value) : en.cell.number(value)
-      if (duplicate) details.push(en.cell.duplicate)
-      if (mismatch) details.push(en.cell.answerMismatch)
+      content = givens[id] ? m.cell.given(value) : m.cell.number(value)
+      if (duplicate) details.push(m.cell.duplicate)
+      if (mismatch) details.push(m.cell.answerMismatch)
     } else {
       const notesMask = manualNotes[id]
       const automatic = assist.automaticCandidates ? view.candidates[id] : 0
@@ -111,25 +112,23 @@ export function renderBoard(
       } else {
         cell.textContent = ''
       }
-      if (notesMask) content = en.cell.notes(maskToDigits(notesMask))
+      if (notesMask) content = m.cell.notes(maskToDigits(notesMask))
       if (autoOnly)
-        details.push(en.cell.automatic(hintList(maskToDigits(autoOnly))))
+        details.push(m.cell.automatic(hintList(maskToDigits(autoOnly))))
       if (conflicts)
-        details.push(
-          en.cell.conflictingNotes(hintList(maskToDigits(conflicts))),
-        )
+        details.push(m.cell.conflictingNotes(hintList(maskToDigits(conflicts))))
       if (clues)
-        details.push(en.hint.evidenceCandidate(hintList(maskToDigits(clues))))
+        details.push(m.hint.evidenceCandidate(hintList(maskToDigits(clues))))
       if (place)
-        details.push(en.hint.placeCandidate(hintList(maskToDigits(place))))
+        details.push(m.hint.placeCandidate(hintList(maskToDigits(place))))
       if (remove)
-        details.push(en.hint.removeCandidate(hintList(maskToDigits(remove))))
+        details.push(m.hint.removeCandidate(hintList(maskToDigits(remove))))
     }
-    if (details.length) content = en.cell.withDetails(content, details)
+    if (details.length) content = m.cell.withDetails(content, details)
     cell.setAttribute(
       'aria-label',
-      en.cell.at(
-        cellCoordinate(id, settings.notation, en.cell.coordinate),
+      m.cell.at(
+        cellCoordinate(id, settings.notation, m.cell.coordinate),
         content,
       ),
     )

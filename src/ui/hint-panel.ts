@@ -7,7 +7,7 @@ import {
 import type { GameState } from '../game/state'
 import type { SettingsState } from '../settings/state'
 import { button, setAvailable } from './button'
-import { en } from './en'
+import { bindAttr, bindText, currentLocale, t, type Pick } from '../i18n'
 import { hintDetails, hintMessage } from './hint-text'
 
 export function createHintPanel(
@@ -20,6 +20,9 @@ export function createHintPanel(
   let disclosure: HintDisclosure | undefined
   let failure: Exclude<HintRequest, { kind: 'hint' }> | undefined
   let notation = settings.current.notation
+  let locale = currentLocale()
+  /** The message shown instead of a disclosure, re-rendered on change. */
+  let message: Pick | undefined
 
   const element = document.createElement('section')
   element.id = 'hint-panel'
@@ -28,11 +31,14 @@ export function createHintPanel(
   const title = document.createElement('h2')
   title.id = 'hint-title'
   title.tabIndex = -1
-  title.textContent = en.hint.title
+  bindText(title, (m) => m.hint.title)
   element.setAttribute('aria-labelledby', title.id)
   const header = document.createElement('div')
   header.className = 'hint-header'
-  header.append(title, button(en.hint.close, close))
+  header.append(
+    title,
+    button((m) => m.hint.close, close),
+  )
 
   const content = document.createElement('div')
   content.className = 'hint-content'
@@ -41,11 +47,11 @@ export function createHintPanel(
 
   const actions = document.createElement('div')
   actions.className = 'hint-actions'
-  const next = button(en.hint.next, advance)
-  const direct = button(en.hint.directPlay, returnToPlay)
-  direct.setAttribute('aria-description', en.hint.directPlayDescription)
+  const next = button((m) => m.hint.next, advance)
+  const direct = button((m) => m.hint.directPlay, returnToPlay)
+  bindAttr(direct, 'aria-description', (m) => m.hint.directPlayDescription)
   actions.append(next, direct)
-  const apply = button(en.hint.apply, applyHint)
+  const apply = button((m) => m.hint.apply, applyHint)
   apply.className = 'hint-apply'
   apply.hidden = true
   element.append(header, content, actions, apply)
@@ -65,26 +71,28 @@ export function createHintPanel(
     session = undefined
     disclosure = undefined
     failure = undefined
+    message = undefined
   }
 
-  function showMessage(message: string): void {
+  function showMessage(pick: Pick): void {
     clearPreview()
+    message = pick
     next.hidden = true
     direct.hidden = true
     apply.hidden = true
-    content.replaceChildren(paragraph(message))
+    content.replaceChildren(paragraph(pick(t())))
     onPreview()
   }
 
   function disclosureText(hint: HintDisclosure): void {
     const technique = document.createElement('h3')
-    technique.textContent = en.hint.technique[hint.technique]
+    technique.textContent = t().hint.technique[hint.technique]
     content.replaceChildren(
       technique,
       ...hintDetails(hint, notation).map(paragraph),
     )
     if (hint.stage === 5) {
-      const notice = paragraph(en.hint.readyToApply)
+      const notice = paragraph(t().hint.readyToApply)
       notice.className = 'visually-hidden'
       content.append(notice)
     }
@@ -108,9 +116,9 @@ export function createHintPanel(
       session = result.session
       const initial = session.current()
       if (initial) showDisclosure(initial)
-      else showMessage(en.hint.stale)
+      else showMessage((m) => m.hint.stale)
     } else {
-      showMessage(hintMessage(result, notation))
+      showMessage(() => hintMessage(result, notation))
       failure = result
     }
     focus()
@@ -122,7 +130,7 @@ export function createHintPanel(
       return
     }
     if (element.contains(document.activeElement)) focus()
-    showMessage(en.hint.stale)
+    showMessage((m) => m.hint.stale)
   }
 
   function advance(): void {
@@ -159,12 +167,16 @@ export function createHintPanel(
     focus,
     advance,
     dispose: clearPreview,
-    refreshNotation(): void {
-      if (notation === settings.current.notation) return
+    /** Re-render the same stage for a new notation or language. */
+    refreshText(): void {
+      if (notation === settings.current.notation && locale === currentLocale())
+        return
       notation = settings.current.notation
+      locale = currentLocale()
       if (disclosure) disclosureText(disclosure)
       else if (failure)
         content.replaceChildren(paragraph(hintMessage(failure, notation)))
+      else if (message) content.replaceChildren(paragraph(message(t())))
     },
     validate(): void {
       if (session && !session.current()) invalidate()

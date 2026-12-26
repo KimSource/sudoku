@@ -1,14 +1,15 @@
 import { SIZE, cellId, columnOf, rowOf, type CellId } from '../domain/board'
+import { bindAttr, type Pick } from '../i18n'
 
 export function createBoardGrid(
-  label: string,
+  label: Pick,
   onSelect: (selected: CellId | undefined) => void,
   givens?: Uint8Array,
 ) {
   const element = document.createElement('div')
   element.className = 'board'
   element.setAttribute('role', 'grid')
-  element.setAttribute('aria-label', label)
+  bindAttr(element, 'aria-label', label)
   const cells: HTMLElement[] = []
   let selected: CellId | undefined
   let tabStop = 0

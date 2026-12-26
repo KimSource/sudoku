@@ -1,4 +1,4 @@
-import { en } from './ui/en'
+import { bindAttr, bindText } from './i18n'
 
 function requireElement<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id)
@@ -23,11 +23,11 @@ export async function setupPwa(
   const postpone = requireElement<HTMLButtonElement>('postpone-update')
   const message = prompt.querySelector('p')
   if (!message) throw new Error('Missing update prompt text')
-  check.textContent = en.update.check
-  prompt.setAttribute('aria-label', en.update.prompt)
-  message.textContent = en.update.available
-  apply.textContent = en.update.apply
-  postpone.textContent = en.update.later
+  bindText(check, (m) => m.update.check)
+  bindAttr(prompt, 'aria-label', (m) => m.update.prompt)
+  bindText(message, (m) => m.update.available)
+  bindText(apply, (m) => m.update.apply)
+  bindText(postpone, (m) => m.update.later)
 
   const workers = navigator.serviceWorker
   let registration: ServiceWorkerRegistration
@@ -37,14 +37,14 @@ export async function setupPwa(
   function showUpdate(): void {
     prompt.hidden = false
     apply.disabled = applying
-    status.textContent = en.update.ready
+    bindText(status, (m) => m.update.ready)
   }
 
   function saveFailed(): void {
     applying = false
     prompt.hidden = false
     apply.disabled = postpone.disabled = false
-    status.textContent = en.update.saveFailed
+    bindText(status, (m) => m.update.saveFailed)
   }
 
   /** Save the latest state again right before reloading (edits may race). */
@@ -78,7 +78,7 @@ export async function setupPwa(
       updateViaCache: 'none',
     })
   } catch {
-    status.textContent = en.update.offlineUnavailable
+    bindText(status, (m) => m.update.offlineUnavailable)
     return
   }
 
@@ -95,7 +95,7 @@ export async function setupPwa(
   if (registration.waiting) showUpdate()
 
   void workers.ready.then(() => {
-    if (prompt.hidden) status.textContent = en.update.offlineReady
+    if (prompt.hidden) bindText(status, (m) => m.update.offlineReady)
   })
 
   check.hidden = false
@@ -105,13 +105,14 @@ export async function setupPwa(
       return
     }
     check.disabled = true
-    status.textContent = en.update.checking
+    bindText(status, (m) => m.update.checking)
     try {
       await registration.update()
       if (registration.waiting || reloadPending) showUpdate()
-      else if (!registration.installing) status.textContent = en.update.noUpdate
+      else if (!registration.installing)
+        bindText(status, (m) => m.update.noUpdate)
     } catch {
-      status.textContent = en.update.checkFailed
+      bindText(status, (m) => m.update.checkFailed)
     } finally {
       check.disabled = false
     }
@@ -119,21 +120,21 @@ export async function setupPwa(
 
   postpone.addEventListener('click', () => {
     prompt.hidden = true
-    status.textContent = en.update.postponed
+    bindText(status, (m) => m.update.postponed)
   })
 
   apply.addEventListener('click', async () => {
     if (applying) return
     applying = true
     apply.disabled = postpone.disabled = true
-    status.textContent = en.update.saving
+    bindText(status, (m) => m.update.saving)
     if (!(await saveBeforeUpdate())) {
       saveFailed()
       return
     }
     const waiting = registration.waiting
     if (waiting) {
-      status.textContent = en.update.applying
+      bindText(status, (m) => m.update.applying)
       waiting.postMessage({ type: 'SKIP_WAITING' })
     } else if (reloadPending) {
       await saveAndReload()

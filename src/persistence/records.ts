@@ -7,6 +7,7 @@ import {
 import { parseHistoryRecord, type HistoryRecord } from '../game/history-record'
 import type { ActiveGame } from '../game/new-game'
 import { fail, integer, isRecord, object } from '../game/schema'
+import { isLocale } from '../i18n/locales'
 import {
   ASSIST_OPTIONS,
   COORDINATE_NOTATIONS,
@@ -24,6 +25,8 @@ import type { Difficulty } from '../solver/evaluation'
 export const LOCAL_GAME_KIND = 'sudoku-local-game'
 export const LOCAL_SETTINGS_KIND = 'sudoku-settings'
 export const LOCAL_RECORD_VERSION = 1
+/** v2 adds `language`; v1 records (no language) are still read. */
+export const LOCAL_SETTINGS_VERSION = 2
 
 const DIFFICULTIES: readonly Difficulty[] = [
   'easy',
@@ -127,13 +130,14 @@ export function decodeGame(raw: unknown): DecodedGame {
 
 export interface LocalSettingsRecord extends Settings {
   readonly kind: typeof LOCAL_SETTINGS_KIND
-  readonly version: typeof LOCAL_RECORD_VERSION
+  readonly version: typeof LOCAL_SETTINGS_VERSION
 }
 
 export function encodeSettings(settings: Settings): LocalSettingsRecord {
   return {
     kind: LOCAL_SETTINGS_KIND,
-    version: LOCAL_RECORD_VERSION,
+    version: LOCAL_SETTINGS_VERSION,
+    language: settings.language,
     notation: settings.notation,
     showCoordinates: settings.showCoordinates,
     theme: settings.theme,
@@ -141,20 +145,29 @@ export function encodeSettings(settings: Settings): LocalSettingsRecord {
   }
 }
 
+const V1_SETTINGS_KEYS = [
+  'kind',
+  'version',
+  'notation',
+  'showCoordinates',
+  'theme',
+  'assist',
+] as const
+
+/** Reads v2, and migrates v1 (before languages) to "follow the browser". */
 export function decodeSettings(raw: unknown): Settings {
-  const data = object(raw, [
-    'kind',
-    'version',
-    'notation',
-    'showCoordinates',
-    'theme',
-    'assist',
-  ])
+  const version = isRecord(raw) ? raw.version : undefined
+  const data =
+    version === 1
+      ? object(raw, V1_SETTINGS_KEYS)
+      : object(raw, [...V1_SETTINGS_KEYS, 'language'])
   if (
     data.kind !== LOCAL_SETTINGS_KIND ||
-    data.version !== LOCAL_RECORD_VERSION
+    (version !== 1 && version !== LOCAL_SETTINGS_VERSION)
   )
     fail()
+  const language = version === 1 ? null : data.language
+  if (language !== null && !isLocale(language)) fail()
   const notation = COORDINATE_NOTATIONS.find((value) => value === data.notation)
   const theme = THEMES.find((value) => value === data.theme)
   if (!notation || !theme || typeof data.showCoordinates !== 'boolean') fail()
@@ -162,6 +175,7 @@ export function decodeSettings(raw: unknown): Settings {
   if (!ASSIST_OPTIONS.every((option) => typeof assist[option] === 'boolean'))
     fail()
   return {
+    language,
     notation,
     theme,
     showCoordinates: data.showCoordinates,

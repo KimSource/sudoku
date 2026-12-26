@@ -22,7 +22,7 @@ The hint sits beside the board on desktop and replaces the input controls on nar
 
 ## Settings
 
-Open More → Settings for coordinate notation, perimeter labels, theme, and assists. Natural notation, hidden perimeter labels, and the system theme are the defaults. R1C1 and Excel notation apply to grid cell names and hint descriptions. The board reserves the same space for axes whether they are visible or hidden. More → Keyboard shortcuts or Shift+/ opens shortcut help. Esc dismisses either dialog and returns focus to its opener.
+Open More → Settings for language, coordinate notation, perimeter labels, theme, and assists. The language follows the browser until one is chosen; see [Languages and translation](i18n.md). Natural notation, hidden perimeter labels, and the system theme are the defaults. R1C1 and Excel notation apply to grid cell names and hint descriptions. The board reserves the same space for axes whether they are visible or hidden. More → Keyboard shortcuts or Shift+/ opens shortcut help. Esc dismisses either dialog and returns focus to its opener.
 
 None is the default preset. Weak highlights peers and matching numbers and pencil marks. Medium adds automatic candidates and memo cleanup. Strong also marks duplicate entries, directly conflicting memos, and entries that differ from the solution. All eight options can be adjusted individually. Custom appears when the options differ from all presets.
 

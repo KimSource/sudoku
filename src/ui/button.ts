@@ -1,7 +1,14 @@
-export function button(label: string, action: () => void): HTMLButtonElement {
+import { bindText, type Pick } from '../i18n'
+
+/** A string label is fixed (e.g. a digit); a picker follows the locale. */
+export function button(
+  label: string | Pick,
+  action: () => void,
+): HTMLButtonElement {
   const control = document.createElement('button')
   control.type = 'button'
-  control.textContent = label
+  if (typeof label === 'string') control.textContent = label
+  else bindText(control, label)
   control.addEventListener('click', () => {
     if (control.getAttribute('aria-disabled') !== 'true') action()
   })

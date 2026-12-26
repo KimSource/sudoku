@@ -6,7 +6,7 @@ import { createBoardFrame } from './board-frame'
 import { createBoardGrid } from './board-grid'
 import { renderBoard } from './board-view'
 import { button, setAvailable } from './button'
-import { en } from './en'
+import { bindAttr, bindText } from '../i18n'
 import { createHintPanel } from './hint-panel'
 import { playShortcut } from './keyboard'
 
@@ -31,18 +31,18 @@ export function mountPlayBoard(
   let beforeHint: PlayContext | undefined
   const listeners = new AbortController()
 
-  const grid = createBoardGrid(en.board, selectCell, givens)
+  const grid = createBoardGrid((m) => m.board, selectCell, givens)
   const board = createBoardFrame(grid.element)
 
   const controls = document.createElement('div')
   controls.className = 'play-controls'
   const instructions = document.createElement('p')
   instructions.className = 'play-instructions'
-  instructions.textContent = en.instructions
+  bindText(instructions, (m) => m.instructions)
   const keypad = document.createElement('div')
   keypad.className = 'keypad'
   keypad.setAttribute('role', 'group')
-  keypad.setAttribute('aria-label', en.keypad)
+  bindAttr(keypad, 'aria-label', (m) => m.keypad)
   const digitButtons = DIGITS.map((digit) =>
     button(String(digit), () => enterDigit(digit)),
   )
@@ -51,18 +51,33 @@ export function mountPlayBoard(
   const modes = document.createElement('div')
   modes.className = 'entry-mode'
   modes.setAttribute('role', 'group')
-  modes.setAttribute('aria-label', en.mode)
-  const number = button(en.number, () => setMode('number'))
-  const memo = button(en.memo, () => setMode('memo'))
+  bindAttr(modes, 'aria-label', (m) => m.mode)
+  const number = button(
+    (m) => m.number,
+    () => setMode('number'),
+  )
+  const memo = button(
+    (m) => m.memo,
+    () => setMode('memo'),
+  )
   modes.append(number, memo)
 
   const actions = document.createElement('div')
   actions.className = 'play-actions'
-  const erase = button(en.erase, eraseCell)
-  const undo = button(en.undo, () => edit(game.undo()))
-  const redo = button(en.redo, () => edit(game.redo()))
+  const erase = button((m) => m.erase, eraseCell)
+  const undo = button(
+    (m) => m.undo,
+    () => edit(game.undo()),
+  )
+  const redo = button(
+    (m) => m.redo,
+    () => edit(game.redo()),
+  )
   actions.append(erase, undo, redo)
-  const hintButton = button(en.hint.title, () => openHint(hintButton))
+  const hintButton = button(
+    (m) => m.hint.title,
+    () => openHint(hintButton),
+  )
   hintButton.className = 'open-hint'
   hintButton.setAttribute('aria-expanded', 'false')
   hintButton.setAttribute('aria-keyshortcuts', 'H')
@@ -133,7 +148,7 @@ export function mountPlayBoard(
   function refreshSettings(): void {
     const { notation, showCoordinates } = settings.current
     board.setCoordinates(notation, showCoordinates)
-    hint.refreshNotation()
+    hint.refreshText()
     render()
   }
 

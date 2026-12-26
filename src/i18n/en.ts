@@ -1,7 +1,7 @@
-import type { TechniqueId } from '../domain/solver-types'
-import type { SaveFileProblem } from '../game/save-file'
+import type { Messages } from './messages'
 
-export const en = {
+/** English: the reference catalog. */
+export const en: Messages = {
   title: 'Sudoku',
   board: 'Sudoku board',
   instructions: 'Select a cell, then enter a number or memo.',
@@ -65,7 +65,7 @@ export const en = {
         'This save file is damaged or contains values outside the allowed ranges.',
       'givens-mismatch':
         'The numbers in this save file do not match its original givens.',
-    } satisfies Record<SaveFileProblem, string>,
+    },
     importInvalid:
       "The save file's original puzzle has duplicate digits in a row, column, or block.",
     importNoSolution: "The save file's original puzzle has no solution.",
@@ -85,6 +85,8 @@ export const en = {
     title: 'Settings',
     general: 'General',
     assist: 'Assist',
+    language: 'Language',
+    languages: { en: 'English', ko: '한국어', ja: '日本語' },
     coordinateNotation: 'Coordinate notation',
     notation: {
       natural: 'Natural (row 4 column 2)',
@@ -156,7 +158,7 @@ export const en = {
       pointing: 'Pointing',
       claiming: 'Claiming',
       'naked-pair': 'Naked Pair',
-    } satisfies Record<TechniqueId, string>,
+    },
     coordinate: (row: number, column: number) => `row ${row} column ${column}`,
     row: (label: string) => `row ${label}`,
     column: (label: string) => `column ${label}`,

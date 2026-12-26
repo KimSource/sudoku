@@ -8,7 +8,7 @@ import { parsePuzzleText } from '../game/puzzle-text'
 import type { SettingsState } from '../settings/state'
 import { button } from './button'
 import { createDialog } from './dialog'
-import { en } from './en'
+import { bindText, onLocaleChange, type Messages, type Pick } from '../i18n'
 import { createPuzzleEditor } from './puzzle-editor'
 
 type Screen = 'examples' | 'direct' | 'paste' | 'import'
@@ -19,7 +19,11 @@ export function createNewGameDialog(
   settings: SettingsState,
   onStart: () => void,
 ) {
-  const text = en.newGame
+  /** A picker from the New Game catalog section. */
+  const ng =
+    (pick: (text: Messages['newGame']) => string): Pick =>
+    (m) =>
+      pick(m.newGame)
   let screen: Screen = 'examples'
   let stage: Stage = 'choose'
   let editor: ReturnType<typeof createPuzzleEditor> | undefined
@@ -30,36 +34,62 @@ export function createNewGameDialog(
   choices.className = 'new-game-choices'
   const difficulty = document.createElement('select')
   for (const tier of EXAMPLE_DIFFICULTIES) {
-    difficulty.add(new Option(text.difficulties[tier], tier))
+    difficulty.add(
+      bindText(
+        new Option('', tier),
+        ng((text) => text.difficulties[tier]),
+      ),
+    )
   }
   const example = document.createElement('select')
-  const start = button(text.start, () => {
-    const selection = {
-      difficulty: difficulty.value as ExampleDifficulty,
-      index: Number(example.value),
-    }
-    void prepare(() => controller.request(selection))
-  })
+  const start = button(
+    ng((text) => text.start),
+    () => {
+      const selection = {
+        difficulty: difficulty.value as ExampleDifficulty,
+        index: Number(example.value),
+      }
+      void prepare(() => controller.request(selection))
+    },
+  )
   start.className = 'new-game-primary'
-  const enterPuzzle = button(text.direct, () => openEditor('direct'))
-  const pastePuzzle = button(text.paste, () => openEditor('paste'))
-  const importSave = button(text.importSave, () => openEditor('import'))
+  const enterPuzzle = button(
+    ng((text) => text.direct),
+    () => openEditor('direct'),
+  )
+  const pastePuzzle = button(
+    ng((text) => text.paste),
+    () => openEditor('paste'),
+  )
+  const importSave = button(
+    ng((text) => text.importSave),
+    () => openEditor('import'),
+  )
   const methods = document.createElement('div')
   methods.className = 'new-game-actions'
   methods.append(enterPuzzle, pastePuzzle, importSave)
   choices.append(
-    labeled(text.difficulty, difficulty),
-    labeled(text.example, example),
+    labeled(
+      ng((text) => text.difficulty),
+      difficulty,
+    ),
+    labeled(
+      ng((text) => text.example),
+      example,
+    ),
     start,
     methods,
   )
 
-  const direct = pane(text.direct)
+  const direct = pane(ng((text) => text.direct))
 
-  const pasted = pane(text.paste)
+  const pasted = pane(ng((text) => text.paste))
   const pasteHelp = document.createElement('p')
   pasteHelp.id = 'paste-puzzle-help'
-  pasteHelp.textContent = text.pasteInstruction
+  bindText(
+    pasteHelp,
+    ng((text) => text.pasteInstruction),
+  )
   const pasteInput = document.createElement('textarea')
   pasteInput.rows = 5
   pasteInput.spellcheck = false
@@ -67,24 +97,48 @@ export function createNewGameDialog(
   pasteInput.setAttribute('autocomplete', 'off')
   pasteInput.setAttribute('aria-describedby', pasteHelp.id)
   pasteInput.addEventListener('input', clearError)
-  pasted.element.append(pasteHelp, labeled(text.pasteInput, pasteInput))
+  pasted.element.append(
+    pasteHelp,
+    labeled(
+      ng((text) => text.pasteInput),
+      pasteInput,
+    ),
+  )
 
-  const imported = pane(text.importSave)
+  const imported = pane(ng((text) => text.importSave))
   const importHelp = document.createElement('p')
   importHelp.id = 'import-save-help'
-  importHelp.textContent = text.importInstruction
+  bindText(
+    importHelp,
+    ng((text) => text.importInstruction),
+  )
   const fileInput = document.createElement('input')
   fileInput.type = 'file'
   fileInput.accept = '.json,application/json'
   fileInput.setAttribute('aria-describedby', importHelp.id)
   fileInput.addEventListener('change', clearError)
-  imported.element.append(importHelp, labeled(text.saveFile, fileInput))
+  imported.element.append(
+    importHelp,
+    labeled(
+      ng((text) => text.saveFile),
+      fileInput,
+    ),
+  )
 
   const editActions = document.createElement('div')
   editActions.className = 'new-game-actions'
-  const validate = button(text.validate, validatePuzzle)
+  const validate = button(
+    ng((text) => (screen === 'import' ? text.importFile : text.validate)),
+    validatePuzzle,
+  )
   validate.className = 'new-game-primary'
-  editActions.append(button(text.back, goBack), validate)
+  editActions.append(
+    button(
+      ng((text) => text.back),
+      goBack,
+    ),
+    validate,
+  )
 
   const progress = document.createElement('div')
   progress.className = 'new-game-progress'
@@ -102,34 +156,61 @@ export function createNewGameDialog(
   const confirmation = document.createElement('div')
   confirmation.className = 'new-game-confirmation'
   const question = document.createElement('p')
-  question.textContent = text.confirm
-  const replace = button(text.replace, () => {
-    if (controller.confirm()) finish()
-  })
+  bindText(
+    question,
+    ng((text) => text.confirm),
+  )
+  const replace = button(
+    ng((text) => text.replace),
+    () => {
+      if (controller.confirm()) finish()
+    },
+  )
   replace.className = 'new-game-primary'
   const confirmActions = document.createElement('div')
   confirmActions.className = 'new-game-actions'
-  confirmActions.append(button(text.back, goBack), replace)
+  confirmActions.append(
+    button(
+      ng((text) => text.back),
+      goBack,
+    ),
+    replace,
+  )
   confirmation.append(question, confirmActions)
 
   const recovery = document.createElement('div')
   recovery.className = 'new-game-confirmation'
   const recoveryReason = document.createElement('p')
-  recoveryReason.textContent = text.recover
+  bindText(
+    recoveryReason,
+    ng((text) => text.recover),
+  )
   const recoveryQuestion = document.createElement('p')
-  recoveryQuestion.textContent = text.recoverQuestion
-  const resetRecords = button(text.resetRecords, () => {
-    const result = controller.acceptRecovery()
-    if (result === 'started') finish()
-    else if (result === 'confirm') {
-      show('confirm')
-      dialog.focusTitle()
-    }
-  })
+  bindText(
+    recoveryQuestion,
+    ng((text) => text.recoverQuestion),
+  )
+  const resetRecords = button(
+    ng((text) => text.resetRecords),
+    () => {
+      const result = controller.acceptRecovery()
+      if (result === 'started') finish()
+      else if (result === 'confirm') {
+        show('confirm')
+        dialog.focusTitle()
+      }
+    },
+  )
   resetRecords.className = 'new-game-primary'
   const recoveryActions = document.createElement('div')
   recoveryActions.className = 'new-game-actions'
-  recoveryActions.append(button(text.back, goBack), resetRecords)
+  recoveryActions.append(
+    button(
+      ng((text) => text.back),
+      goBack,
+    ),
+    resetRecords,
+  )
   recovery.append(recoveryReason, recoveryQuestion, recoveryActions)
   content.append(
     choices,
@@ -143,19 +224,29 @@ export function createNewGameDialog(
     confirmation,
   )
 
-  const dialog = createDialog('new-game-dialog', text.title, content, {
-    dismissLabel: text.cancel,
-    onDismiss: () => {
-      controller.cancel()
-      releaseEditor()
+  const dialog = createDialog(
+    'new-game-dialog',
+    ng((text) => text.title),
+    content,
+    {
+      dismissLabel: ng((text) => text.cancel),
+      onDismiss: () => {
+        controller.cancel()
+        releaseEditor()
+      },
     },
-  })
+  )
 
   function refreshExamples(): void {
     const count = exampleCount(difficulty.value as ExampleDifficulty)
     example.replaceChildren()
     for (let index = 0; index < count; index++) {
-      example.add(new Option(text.exampleName(index + 1), String(index)))
+      example.add(
+        bindText(
+          new Option('', String(index)),
+          ng((text) => text.exampleName(index + 1)),
+        ),
+      )
     }
   }
 
@@ -169,9 +260,13 @@ export function createNewGameDialog(
     pasted.element.hidden = !editing || screen !== 'paste'
     imported.element.hidden = !editing || screen !== 'import'
     editActions.hidden = !editing || screen === 'examples'
-    validate.textContent = screen === 'import' ? text.importFile : text.validate
+    // Re-evaluates the bound label for the current screen.
+    bindText(
+      validate,
+      ng((text) => (screen === 'import' ? text.importFile : text.validate)),
+    )
     progress.hidden = !busy
-    if (!busy) progressText.textContent = ''
+    if (!busy) bindText(progressText, () => '')
     recovery.hidden = stage !== 'recover'
     confirmation.hidden = stage !== 'confirm'
     start.disabled = difficulty.disabled = example.disabled = busy
@@ -190,14 +285,14 @@ export function createNewGameDialog(
 
   function clearError(): void {
     error.hidden = true
-    error.textContent = ''
+    bindText(error, () => '')
     pasteInput.removeAttribute('aria-invalid')
     fileInput.removeAttribute('aria-invalid')
   }
 
-  function showError(message: string, invalidInput = true): void {
+  function showError(message: Pick, invalidInput = true): void {
     error.hidden = false
-    error.textContent = message
+    bindText(error, message)
     if (screen === 'paste' && invalidInput)
       pasteInput.setAttribute('aria-invalid', 'true')
     if (screen === 'import' && invalidInput)
@@ -258,9 +353,11 @@ export function createNewGameDialog(
         void prepare(() => controller.requestCustom(parsed.givens))
       } else {
         showError(
-          parsed.kind === 'character'
-            ? text.invalidCharacter
-            : text.invalidLength(parsed.count),
+          ng((text) =>
+            parsed.kind === 'character'
+              ? text.invalidCharacter
+              : text.invalidLength(parsed.count),
+          ),
         )
         pasteInput.focus()
       }
@@ -268,7 +365,7 @@ export function createNewGameDialog(
       const file = fileInput.files?.[0]
       if (file) void prepare(() => controller.requestSaveFile(file))
       else {
-        showError(text.chooseFile)
+        showError(ng((text) => text.chooseFile))
         fileInput.focus()
       }
     }
@@ -280,12 +377,19 @@ export function createNewGameDialog(
     if (stage !== 'choose') return
     clearError()
     show('prepare')
-    progressText.textContent = {
-      examples: text.preparing,
-      direct: text.validating,
-      paste: text.validating,
-      import: text.checkingFile,
-    }[screen]
+    const busyScreen = screen
+    bindText(
+      progressText,
+      ng(
+        (text) =>
+          ({
+            examples: text.preparing,
+            direct: text.validating,
+            paste: text.validating,
+            import: text.checkingFile,
+          })[busyScreen],
+      ),
+    )
     dialog.focusTitle()
     const result = await begin()
     switch (result) {
@@ -304,20 +408,26 @@ export function createNewGameDialog(
       case 'structure':
       case 'givens-mismatch':
         show('choose')
-        showError(text.saveProblems[result])
+        showError(ng((text) => text.saveProblems[result]))
         validate.focus()
         break
       case 'failed':
         show('choose')
-        showError(
-          {
-            examples: text.failure,
-            direct: text.validationFailure,
-            paste: text.validationFailure,
-            import: text.importFailure,
-          }[screen],
-          false,
-        )
+        {
+          const failedScreen = screen
+          showError(
+            ng(
+              (text) =>
+                ({
+                  examples: text.failure,
+                  direct: text.validationFailure,
+                  paste: text.validationFailure,
+                  import: text.importFailure,
+                })[failedScreen],
+            ),
+            false,
+          )
+        }
         if (screen === 'examples') start.focus()
         else validate.focus()
         break
@@ -327,19 +437,24 @@ export function createNewGameDialog(
         show('choose')
         if (screen === 'direct' && result === 'invalid')
           editor?.showDuplicates()
-        showError(
-          screen === 'import'
-            ? {
-                invalid: text.importInvalid,
-                'no-solution': text.importNoSolution,
-                multiple: text.importMultiple,
-              }[result]
-            : {
-                invalid: text.invalid,
-                'no-solution': text.noSolution,
-                multiple: text.multiple,
-              }[result],
-        )
+        {
+          const imported = screen === 'import'
+          showError(
+            ng((text) =>
+              imported
+                ? {
+                    invalid: text.importInvalid,
+                    'no-solution': text.importNoSolution,
+                    multiple: text.importMultiple,
+                  }[result]
+                : {
+                    invalid: text.invalid,
+                    'no-solution': text.noSolution,
+                    multiple: text.multiple,
+                  }[result],
+            ),
+          )
+        }
         if (screen === 'examples') start.focus()
         else validate.focus()
         break
@@ -347,6 +462,8 @@ export function createNewGameDialog(
   }
 
   difficulty.addEventListener('change', refreshExamples)
+  // Static labels follow bindings; the grid editor renders its own labels.
+  onLocaleChange(() => editor?.refresh())
 
   return {
     element: dialog.element,
@@ -364,22 +481,21 @@ export function createNewGameDialog(
   }
 }
 
-function pane(title: string) {
+function pane(title: Pick) {
   const element = document.createElement('section')
   element.className = 'new-game-pane'
-  const heading = document.createElement('h3')
-  heading.textContent = title
+  const heading = bindText(document.createElement('h3'), title)
   heading.tabIndex = -1
   element.append(heading)
   return { element, heading }
 }
 
 function labeled(
-  text: string,
+  text: Pick,
   input: HTMLSelectElement | HTMLTextAreaElement | HTMLInputElement,
 ): HTMLLabelElement {
   const label = document.createElement('label')
   label.className = 'setting-choice'
-  label.append(text, input)
+  label.append(bindText(document.createElement('span'), text), input)
   return label
 }

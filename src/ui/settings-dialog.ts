@@ -7,39 +7,51 @@ import {
   type AssistPreset,
   type SettingsState,
 } from '../settings/state'
+import {
+  bindText,
+  currentLocale,
+  LOCALES,
+  type Messages,
+  type Pick,
+} from '../i18n'
 import { createDialog } from './dialog'
-import { en } from './en'
 
-function section(title: string): HTMLFieldSetElement {
+function section(title: Pick): HTMLFieldSetElement {
   const fieldset = document.createElement('fieldset')
-  const legend = document.createElement('legend')
-  legend.textContent = title
-  fieldset.append(legend)
+  fieldset.append(bindText(document.createElement('legend'), title))
   return fieldset
 }
 
+function text(pick: Pick): HTMLSpanElement {
+  return bindText(document.createElement('span'), pick)
+}
+
 function choice<T extends string>(
-  label: string,
+  label: Pick,
   keys: readonly T[],
-  labels: Readonly<Record<T, string>>,
+  labels: (m: Messages) => Readonly<Record<T, string>>,
   change: (value: T) => void,
 ) {
   const field = document.createElement('label')
   field.className = 'setting-choice'
   const input = document.createElement('select')
-  for (const key of keys) input.add(new Option(labels[key], key))
+  for (const key of keys) {
+    const option = new Option('', key)
+    bindText(option, (m) => labels(m)[key])
+    input.add(option)
+  }
   input.addEventListener('change', () => change(input.value as T))
-  field.append(label, input)
+  field.append(text(label), input)
   return { field, input }
 }
 
-function toggle(label: string, change: (enabled: boolean) => void) {
+function toggle(label: Pick, change: (enabled: boolean) => void) {
   const field = document.createElement('label')
   field.className = 'setting-toggle'
   const input = document.createElement('input')
   input.type = 'checkbox'
   input.addEventListener('change', () => change(input.checked))
-  field.append(input, label)
+  field.append(input, text(label))
   return { field, input }
 }
 
@@ -49,59 +61,85 @@ export function createSettingsDialog(
 ) {
   const content = document.createElement('div')
   content.className = 'settings-content'
-  const general = section(en.settings.general)
+  const general = section((m) => m.settings.general)
+  const language = choice(
+    (m) => m.settings.language,
+    LOCALES,
+    (m) => m.settings.languages,
+    (value) => {
+      settings.setGeneral({ language: value })
+      update()
+    },
+  )
+  // Autonyms help a reader find their own language whatever the UI language.
+  for (const option of language.input.options) option.lang = option.value
   const notation = choice(
-    en.settings.coordinateNotation,
+    (m) => m.settings.coordinateNotation,
     COORDINATE_NOTATIONS,
-    en.settings.notation,
+    (m) => m.settings.notation,
     (value) => {
       settings.setGeneral({ notation: value })
       update()
     },
   )
-  const perimeter = toggle(en.settings.showCoordinates, (showCoordinates) => {
-    settings.setGeneral({ showCoordinates })
-    update()
-  })
+  const perimeter = toggle(
+    (m) => m.settings.showCoordinates,
+    (showCoordinates) => {
+      settings.setGeneral({ showCoordinates })
+      update()
+    },
+  )
   const theme = choice(
-    en.settings.theme,
+    (m) => m.settings.theme,
     THEMES,
-    en.settings.themes,
+    (m) => m.settings.themes,
     (value) => {
       settings.setGeneral({ theme: value })
       update()
     },
   )
-  general.append(notation.field, perimeter.field, theme.field)
+  general.append(language.field, notation.field, perimeter.field, theme.field)
 
-  const assist = section(en.settings.assist)
+  const assist = section((m) => m.settings.assist)
   const preset = choice<AssistPreset | 'custom'>(
-    en.settings.preset,
+    (m) => m.settings.preset,
     ASSIST_PRESETS,
-    en.settings.presets,
+    (m) => m.settings.presets,
     (value) => {
       if (value === 'custom') return
       settings.setPreset(value)
       update()
     },
   )
-  const custom = new Option(en.settings.presets.custom, 'custom')
+  const custom = bindText(
+    new Option('', 'custom'),
+    (m) => m.settings.presets.custom,
+  )
   custom.disabled = true
   preset.input.add(custom)
   const options = ASSIST_OPTIONS.map((option) => ({
     option,
-    ...toggle(en.settings.options[option], (enabled) => {
-      settings.setAssist(option, enabled)
-      update()
-    }),
+    ...toggle(
+      (m) => m.settings.options[option],
+      (enabled) => {
+        settings.setAssist(option, enabled)
+        update()
+      },
+    ),
   }))
   assist.append(preset.field, ...options.map(({ field }) => field))
   content.append(general, assist)
 
-  const dialog = createDialog('settings-dialog', en.settings.title, content)
+  const dialog = createDialog(
+    'settings-dialog',
+    (m) => m.settings.title,
+    content,
+  )
 
   function sync(): void {
     const value = settings.current
+    // Shows the language in use, including one detected from the browser.
+    language.input.value = value.language ?? currentLocale()
     notation.input.value = value.notation
     perimeter.input.checked = value.showCoordinates
     theme.input.value = value.theme

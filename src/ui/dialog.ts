@@ -1,11 +1,11 @@
+import { bindText, type Pick } from '../i18n'
 import { button } from './button'
-import { en } from './en'
 
 export function createDialog(
   id: string,
-  label: string,
+  label: Pick,
   content: HTMLElement,
-  options: { dismissLabel?: string; onDismiss?: () => void } = {},
+  options: { dismissLabel?: Pick; onDismiss?: () => void } = {},
 ) {
   const element = document.createElement('dialog')
   element.id = id
@@ -15,14 +15,14 @@ export function createDialog(
   const title = document.createElement('h2')
   title.id = `${id}-title`
   title.tabIndex = -1
-  title.textContent = label
+  bindText(title, label)
   element.setAttribute('aria-labelledby', title.id)
 
   const header = document.createElement('header')
   header.className = 'dialog-header'
   header.append(
     title,
-    button(options.dismissLabel ?? en.close, () => {
+    button(options.dismissLabel ?? ((m) => m.close), () => {
       options.onDismiss?.()
       element.close()
     }),

@@ -58,7 +58,10 @@ describe('local game records', () => {
 
   it.each([
     ['a different kind', { kind: 'sudoku-save' }],
-    ['a newer version', { version: 2 }],
+    ['a newer version', { version: 3 }],
+    ['an unsupported language', { language: 'fr' }],
+    ['a language tag', { language: 'ko-KR' }],
+    ['a missing language', { language: undefined }],
     ['revision 0', { revision: 0 }],
     ['an unknown difficulty', { difficulty: 'expert' }],
     [
@@ -132,6 +135,7 @@ describe('local settings records', () => {
   it('round-trips every option separately from game history', () => {
     const settings = new SettingsState()
     settings.setGeneral({
+      language: 'ja',
       notation: 'excel',
       showCoordinates: true,
       theme: 'dark',
@@ -139,19 +143,68 @@ describe('local settings records', () => {
     settings.setPreset('medium')
     settings.setAssist('wrongAnswer', true)
     const stored = structuredClone(encodeSettings(settings.current))
-    expect(stored).toMatchObject({ kind: 'sudoku-settings', version: 1 })
+    expect(stored).toMatchObject({
+      kind: 'sudoku-settings',
+      version: 2,
+      language: 'ja',
+    })
     const restored = new SettingsState()
     restored.replace(decodeSettings(stored))
     expect(restored.current).toEqual(settings.current)
   })
 
   it.each([
-    ['a newer version', { version: 2 }],
+    ['a newer version', { version: 3 }],
+    ['an unsupported language', { language: 'fr' }],
+    ['a language tag', { language: 'ko-KR' }],
+    ['a missing language', { language: undefined }],
     ['an unknown theme', { theme: 'sepia' }],
     ['a string toggle', { showCoordinates: 'yes' }],
     ['a missing assist option', { assist: { selectedPeers: true } }],
   ])('rejects %s', (_name, change) => {
     const stored = encodeSettings(new SettingsState().current)
     expect(() => decodeSettings({ ...stored, ...change })).toThrow(RangeError)
+  })
+
+  it('keeps "follow the browser" as null', () => {
+    const stored = structuredClone(encodeSettings(new SettingsState().current))
+    expect(stored.language).toBeNull()
+    expect(decodeSettings(stored).language).toBeNull()
+  })
+
+  it('migrates a v1 record without a language, keeping every other option', () => {
+    const v1 = {
+      kind: 'sudoku-settings',
+      version: 1,
+      notation: 'r1c1',
+      showCoordinates: true,
+      theme: 'dark',
+      assist: {
+        selectedPeers: true,
+        sameNumber: false,
+        sameCandidate: true,
+        duplicateNumbers: true,
+        conflictingNotes: false,
+        automaticCandidates: true,
+        autoCleanNotes: false,
+        wrongAnswer: true,
+      },
+    }
+    const settings = decodeSettings(structuredClone(v1))
+    expect(settings).toEqual({
+      language: null,
+      notation: 'r1c1',
+      showCoordinates: true,
+      theme: 'dark',
+      assist: v1.assist,
+    })
+    // A v1 record with a language field is not a valid v1 record.
+    expect(() => decodeSettings({ ...v1, language: 'ko' })).toThrow(RangeError)
+    // Writing it back produces a v2 record with the same options.
+    expect(encodeSettings(settings)).toEqual({
+      ...v1,
+      version: 2,
+      language: null,
+    })
   })
 })

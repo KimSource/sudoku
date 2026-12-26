@@ -14,7 +14,14 @@ import {
 import { setupPwa } from './pwa'
 import { SettingsState } from './settings/state'
 import { button } from './ui/button'
-import { en } from './ui/en'
+import {
+  bindText,
+  currentLocale,
+  detectLocale,
+  onLocaleChange,
+  setLocale,
+  t,
+} from './i18n'
 import { createNewGameDialog } from './ui/new-game-dialog'
 import { mountPlayBoard } from './ui/play-board'
 import { mountPlayMenu } from './ui/play-menu'
@@ -32,8 +39,9 @@ function view(id: string): HTMLElement {
 const play = view('play')
 const difficulty = view('game-difficulty')
 const completion = view('game-completion')
-view('app-title').textContent = en.title
-document.title = en.title
+// First paint follows the browser language; a saved choice applies on load.
+setLocale(detectLocale(navigator.languages ?? [navigator.language]))
+bindText(view('app-title'), (m) => m.title)
 
 const settings = new SettingsState()
 const games = new NewGameController(async (example, signal) => {
@@ -73,8 +81,9 @@ const newGame = createNewGameDialog(games, settings, () => {
   // Only a confirmed new game or import replaces the stored game.
   autosave.gameReplaced()
 })
-const newGameButton = button(en.newGame.title, () =>
-  newGame.open(newGameButton),
+const newGameButton = button(
+  (m) => m.newGame.title,
+  () => newGame.open(newGameButton),
 )
 newGameButton.setAttribute('aria-haspopup', 'dialog')
 newGameButton.setAttribute('aria-controls', newGame.element.id)
@@ -83,11 +92,20 @@ view('new-game-overlay').append(newGame.element)
 
 function refreshSettings(): void {
   document.documentElement.dataset.theme = settings.current.theme
-  board?.refreshSettings()
+  const locale =
+    settings.current.language ??
+    detectLocale(navigator.languages ?? [navigator.language])
+  // A locale change re-renders the board through the listener below.
+  if (locale !== currentLocale()) setLocale(locale)
+  else board?.refreshSettings()
 }
 
+// Re-render dynamic text in place: board labels, the open hint stage and the
+// completion message. Game state, selection and entry mode are untouched.
+onLocaleChange(() => board?.refreshSettings())
+
 function showCompletion(complete: boolean): void {
-  const text = complete ? en.newGame.complete : ''
+  const text = complete ? t().newGame.complete : ''
   if (completion.textContent !== text) completion.textContent = text
   // Rendering also follows selection and hint previews; save real changes only.
   const changes = games.current?.game.changeCount
@@ -102,7 +120,7 @@ function showGame(): void {
   if (!current) return
   if (board) board.dispose()
   else play.replaceChildren()
-  difficulty.textContent = en.newGame.difficulties[current.difficulty]
+  bindText(difficulty, (m) => m.newGame.difficulties[current.difficulty])
   difficulty.hidden = false
   savedChanges = current.game.changeCount
   board = mountPlayBoard(
@@ -125,14 +143,14 @@ async function restore(): Promise<void> {
   try {
     records = await storage.load()
   } catch {
-    storageStatus.setNotice(en.storage.unavailable)
+    storageStatus.setNotice((m) => m.storage.unavailable)
   }
   if (records?.settings !== undefined) {
     try {
       settings.replace(decodeSettings(records.settings))
     } catch {
       // Keep the unreadable record until the player changes a setting.
-      storageStatus.setNotice(en.storage.settingsFailed)
+      storageStatus.setNotice((m) => m.storage.settingsFailed)
     }
   }
   refreshSettings()
@@ -153,7 +171,7 @@ async function restore(): Promise<void> {
     } catch {
       // Never overwrite it silently; only a confirmed new game or import does.
       locked = true
-      storageStatus.setNotice(en.storage.restoreFailed)
+      storageStatus.setNotice((m) => m.storage.restoreFailed)
     }
   }
   storageStatus.setState('saved')
@@ -165,7 +183,7 @@ async function restore(): Promise<void> {
 
 const empty = document.createElement('p')
 empty.className = 'play-empty'
-empty.textContent = en.newGame.noPuzzle
+bindText(empty, (m) => m.newGame.noPuzzle)
 play.append(empty)
 refreshSettings()
 newGameButton.disabled = true

@@ -5,7 +5,7 @@ import { createBoardFrame } from './board-frame'
 import { createBoardGrid } from './board-grid'
 import { button, setAvailable } from './button'
 import { cellCoordinate } from './coordinates'
-import { en } from './en'
+import { bindAttr, bindText, t } from '../i18n'
 import { playShortcut } from './keyboard'
 
 export function createPuzzleEditor(
@@ -14,7 +14,7 @@ export function createPuzzleEditor(
 ) {
   const givens = createBoard()
   let duplicates = new Set<CellId>()
-  const grid = createBoardGrid(en.newGame.editorGrid, updateControls)
+  const grid = createBoardGrid((m) => m.newGame.editorGrid, updateControls)
   const frame = createBoardFrame(grid.element)
   const element = document.createElement('div')
   element.className = 'puzzle-editor'
@@ -22,14 +22,17 @@ export function createPuzzleEditor(
   controls.className = 'puzzle-editor-controls'
   const instruction = document.createElement('p')
   instruction.className = 'play-instructions'
-  instruction.textContent = en.newGame.editorInstruction
+  bindText(instruction, (m) => m.newGame.editorInstruction)
   const keypad = document.createElement('div')
   keypad.className = 'keypad'
   keypad.setAttribute('role', 'group')
-  keypad.setAttribute('aria-label', en.keypad)
+  bindAttr(keypad, 'aria-label', (m) => m.keypad)
   const digits = DIGITS.map((digit) => button(String(digit), () => edit(digit)))
   keypad.append(...digits)
-  const erase = button(en.erase, () => edit(0))
+  const erase = button(
+    (m) => m.erase,
+    () => edit(0),
+  )
   controls.append(instruction, keypad, erase)
   element.append(frame.element, controls)
 
@@ -45,17 +48,18 @@ export function createPuzzleEditor(
     const duplicate = duplicates.has(id)
     cell.classList.toggle('number-conflict', duplicate)
     cell.textContent = value === 0 ? '' : String(value)
-    const content = value === 0 ? en.cell.empty : en.cell.number(value)
+    const m = t()
+    const content = value === 0 ? m.cell.empty : m.cell.number(value)
     const coordinate = cellCoordinate(
       id,
       settings.current.notation,
-      en.cell.coordinate,
+      m.cell.coordinate,
     )
     cell.setAttribute(
       'aria-label',
-      en.cell.at(
+      m.cell.at(
         coordinate,
-        duplicate ? en.cell.withDetails(content, [en.cell.duplicate]) : content,
+        duplicate ? m.cell.withDetails(content, [m.cell.duplicate]) : content,
       ),
     )
   }
@@ -101,6 +105,14 @@ export function createPuzzleEditor(
       )
       for (const id of grid.cells.keys()) renderCell(id)
       updateControls()
+    },
+    /** Re-render labels for a new locale or notation without editing. */
+    refresh(): void {
+      frame.setCoordinates(
+        settings.current.notation,
+        settings.current.showCoordinates,
+      )
+      for (const id of grid.cells.keys()) renderCell(id)
     },
     showDuplicates(): void {
       duplicates = new Set(findConflicts(givens).flatMap(({ cells }) => cells))

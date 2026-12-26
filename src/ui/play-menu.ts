@@ -3,7 +3,7 @@ import type { SettingsState } from '../settings/state'
 import { button, setAvailable } from './button'
 import { createDialog } from './dialog'
 import { exportSaveFile } from './export-save'
-import { en } from './en'
+import { onLocaleChange, t } from '../i18n'
 import { playShortcut } from './keyboard'
 import { createSettingsDialog } from './settings-dialog'
 
@@ -15,39 +15,55 @@ export function mountPlayMenu(
 ) {
   const list = document.createElement('dl')
   list.className = 'shortcut-list'
-  for (const [keys, action] of en.shortcuts.bindings) {
-    const key = document.createElement('dt')
-    key.textContent = keys
-    const description = document.createElement('dd')
-    description.textContent = action
-    const entry = document.createElement('div')
-    entry.append(key, description)
-    list.append(entry)
+  function renderShortcuts(): void {
+    list.replaceChildren(
+      ...t().shortcuts.bindings.map(([keys, action]) => {
+        const key = document.createElement('dt')
+        key.textContent = keys
+        const description = document.createElement('dd')
+        description.textContent = action
+        const entry = document.createElement('div')
+        entry.append(key, description)
+        return entry
+      }),
+    )
   }
-  const help = createDialog('shortcut-dialog', en.shortcuts.title, list)
+  renderShortcuts()
+  onLocaleChange(renderShortcuts)
+  const help = createDialog('shortcut-dialog', (m) => m.shortcuts.title, list)
   const preferences = createSettingsDialog(settings, onSettings)
 
   const options = document.createElement('div')
   options.className = 'more-options'
   options.id = 'more-options'
   options.hidden = true
-  const more = button(en.more, () =>
-    showOptions(options.hasAttribute('hidden')),
+  const more = button(
+    (m) => m.more,
+    () => showOptions(options.hasAttribute('hidden')),
   )
   more.setAttribute('aria-expanded', 'false')
   more.setAttribute('aria-controls', options.id)
-  const settingsButton = button(en.settings.title, () => {
-    showOptions(false)
-    preferences.open(more)
-  })
-  const helpButton = button(en.shortcuts.title, () => openHelp(more))
-  const exportButton = button(en.exportJson, () => {
-    const snapshot = activeSnapshot()
-    if (!snapshot) return
-    showOptions(false)
-    more.focus()
-    exportSaveFile(snapshot)
-  })
+  const settingsButton = button(
+    (m) => m.settings.title,
+    () => {
+      showOptions(false)
+      preferences.open(more)
+    },
+  )
+  const helpButton = button(
+    (m) => m.shortcuts.title,
+    () => openHelp(more),
+  )
+  const exportButton = button(
+    (m) => m.exportJson,
+    () => {
+      const snapshot = activeSnapshot()
+      if (!snapshot) return
+      showOptions(false)
+      more.focus()
+      exportSaveFile(snapshot)
+    },
+  )
   settingsButton.setAttribute('aria-haspopup', 'dialog')
   helpButton.setAttribute('aria-haspopup', 'dialog')
   helpButton.setAttribute('aria-keyshortcuts', 'Shift+/')

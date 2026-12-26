@@ -1,3 +1,5 @@
+import type { Locale } from '../i18n/locales'
+
 export const ASSIST_OPTIONS = [
   'selectedPeers',
   'sameNumber',
@@ -20,6 +22,8 @@ export type Theme = (typeof THEMES)[number]
 export type AssistSettings = Readonly<Record<AssistOption, boolean>>
 
 interface GeneralSettings {
+  /** A chosen language, or null to follow the browser language. */
+  readonly language: Locale | null
   readonly notation: CoordinateNotation
   readonly showCoordinates: boolean
   readonly theme: Theme
@@ -78,6 +82,7 @@ export function matchingPreset(
 /** One in-memory instance per app, owned outside the board and GameState. */
 export class SettingsState {
   #current: Settings = {
+    language: null,
     notation: 'natural',
     showCoordinates: false,
     theme: 'system',
@@ -91,6 +96,7 @@ export class SettingsState {
   /** Replace all settings with a validated, complete value (e.g. from storage). */
   replace(settings: Settings): void {
     this.#current = {
+      language: settings.language,
       notation: settings.notation,
       showCoordinates: settings.showCoordinates,
       theme: settings.theme,

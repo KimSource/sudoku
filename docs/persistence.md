@@ -7,7 +7,7 @@ The active game and the settings are saved automatically in IndexedDB on this de
 Database `sudoku-learning-game` (version 1), object store `device-state`:
 
 - `active-game`: `{ kind: 'sudoku-local-game', version: 1, revision, difficulty, example, history }`. `example` is `{ difficulty, index }` for a local example, otherwise `null`.
-- `settings`: `{ kind: 'sudoku-settings', version: 1, notation, showCoordinates, theme, assist }`. Saved independently of the game and its history.
+- `settings`: `{ kind: 'sudoku-settings', version: 2, language, notation, showCoordinates, theme, assist }`. Saved independently of the game and its history. `language` is `'en' | 'ko' | 'ja' | null` (null follows the browser). A version 1 record (without `language`) is still read as `null` with its other options, and is written back as version 2 on the next settings change.
 
 `history` stores the givens once. It packs every snapshot (past oldest first, then the present, then the redo stack) into one `Uint16Array` of packed cells, with at most 500 past + future entries. Accepted elimination records are stored once in a proof table. Each proof has a `parent` (the previous record in the same list, always a lower index, or -1) and a `witness`: the numbers on the board when Apply accepted it. Each snapshot stores the index of the last proof in its list in an `Int16Array`, or -1. Witnesses exist only in device records, never in the portable file.
 
