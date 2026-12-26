@@ -55,3 +55,30 @@ export function removeAcceptedCandidates(
   }
   return result
 }
+
+/** A mutable plain copy for serialization, with a fixed key order. */
+export function plainElimination(record: Elimination): Elimination {
+  const targets = record.targets.map(({ cell, digit }) => ({
+    cell: { row: cell.row, col: cell.col },
+    digit,
+  }))
+  if (record.technique === 'naked-pair') {
+    const { kind, unit, cells, digits } = record.evidence
+    return {
+      technique: record.technique,
+      evidence: {
+        kind,
+        unit,
+        cells: [cells[0], cells[1]],
+        digits: [digits[0], digits[1]],
+      },
+      targets,
+    }
+  }
+  const { kind, source, target, cells, digit } = record.evidence
+  return {
+    technique: record.technique,
+    evidence: { kind, source, target, cells: [...cells], digit },
+    targets,
+  }
+}

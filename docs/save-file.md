@@ -25,4 +25,4 @@ interface SaveFileV1 {
 
 When the structure and original are valid but any record cannot be verified (a later number made it stale, a duplicate no-op, inconsistent current numbers, forged evidence, or an unknown technique), no partial record list is kept. The dialog explains this and offers **Reset records and import**, which keeps every given, number, and note. Back declines the import.
 
-Parse/validation failures, Back, Cancel, a declined reset, and a late worker result leave the active game, notes, history, settings, and hint unchanged. A valid or reset import replaces an active game only after the usual replacement confirmation. Persistence on the device is separate (stage 7).
+Parse/validation failures, Back, Cancel, a declined reset, and a late worker result leave the active game, notes, history, settings, and hint unchanged. A valid or reset import replaces an active game only after the usual replacement confirmation. Device persistence is separate ([Device persistence](persistence.md)). Its records contain history, and the import validation here does not apply to them.

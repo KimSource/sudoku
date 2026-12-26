@@ -30,4 +30,4 @@ Shared manual and automatic digits use one memo glyph. Auto-only digits use mute
 
 ## App updates
 
-Board state and undo/redo history live in memory. The PWA defers a waiting update or a reload after another tab updates whenever either history stack of the current game is populated. Undoing to the starting puzzle still preserves redo history. An imported game starts with empty history, so a board that differs from its givens or has elimination records also defers updates. A tab with a fresh puzzle or no active game can update through the existing prompt. The local examples and custom puzzle validation are available offline once the app is cached.
+The game, its undo/redo history, and settings are saved on the device automatically; see [Device persistence](persistence.md). **Update now** saves before activating the new version or reloading. If saving fails, the update waits, and other tabs are never reloaded automatically. The local examples and custom puzzle validation are available offline once the app is cached.

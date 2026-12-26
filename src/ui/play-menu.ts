@@ -1,9 +1,8 @@
-import { createSaveFile, serializeSaveFile } from '../game/save-file'
 import type { PuzzleSnapshot } from '../game/state'
 import type { SettingsState } from '../settings/state'
 import { button, setAvailable } from './button'
 import { createDialog } from './dialog'
-import { downloadText } from './download'
+import { exportSaveFile } from './export-save'
 import { en } from './en'
 import { playShortcut } from './keyboard'
 import { createSettingsDialog } from './settings-dialog'
@@ -47,11 +46,7 @@ export function mountPlayMenu(
     if (!snapshot) return
     showOptions(false)
     more.focus()
-    downloadText(
-      'sudoku-save.json',
-      serializeSaveFile(createSaveFile(snapshot)),
-      'application/json',
-    )
+    exportSaveFile(snapshot)
   })
   settingsButton.setAttribute('aria-haspopup', 'dialog')
   helpButton.setAttribute('aria-haspopup', 'dialog')

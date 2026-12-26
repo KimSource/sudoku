@@ -731,6 +731,27 @@ button:focus-visible {
   white-space: nowrap;
 }
 
+.app-storage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-top: 1rem;
+  font-size: 0.875rem;
+}
+
+.app-storage p {
+  margin: 0;
+}
+
+#storage-status:empty {
+  display: none;
+}
+
+.app-storage button {
+  padding-inline: 0.875rem;
+}
+
 .app-updates {
   margin-top: 1.5rem;
   color: var(--color-secondary-text);

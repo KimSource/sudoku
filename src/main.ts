@@ -1,6 +1,16 @@
 import './style.css'
 import { prepareExample } from './game/examples'
 import { NewGameController } from './game/new-game'
+import { GameState } from './game/state'
+import { AutoSave } from './persistence/autosave'
+import { openDeviceStorage, type StoredRecords } from './persistence/idb'
+import {
+  decodeGame,
+  decodeSettings,
+  encodeGame,
+  encodeSettings,
+  storedRevision,
+} from './persistence/records'
 import { setupPwa } from './pwa'
 import { SettingsState } from './settings/state'
 import { button } from './ui/button'
@@ -8,6 +18,7 @@ import { en } from './ui/en'
 import { createNewGameDialog } from './ui/new-game-dialog'
 import { mountPlayBoard } from './ui/play-board'
 import { mountPlayMenu } from './ui/play-menu'
+import { mountStorageStatus } from './ui/storage-status'
 
 document.documentElement.dataset.build =
   import.meta.env.VITE_BUILD_LABEL ?? 'production'
@@ -35,12 +46,33 @@ const games = new NewGameController(async (example, signal) => {
   return prepareExample(example)
 })
 let board: ReturnType<typeof mountPlayBoard> | undefined
-let refreshUpdate: (() => void) | undefined
+const activeSnapshot = () => games.current?.game.snapshot()
+const storageStatus = mountStorageStatus(view('storage'), activeSnapshot)
+const storage = openDeviceStorage()
+const autosave = new AutoSave({
+  storage,
+  encodeGame: (revision) =>
+    games.current ? encodeGame(games.current, revision) : undefined,
+  encodeSettings: () => encodeSettings(settings.current),
+  onState: storageStatus.setState,
+})
+/** The game change count last handed to autosave. */
+let savedChanges = -1
 
-const menu = mountPlayMenu(view('play-menu'), settings, refreshSettings, () =>
-  games.current?.game.snapshot(),
+const menu = mountPlayMenu(
+  view('play-menu'),
+  settings,
+  () => {
+    refreshSettings()
+    autosave.settingsChanged()
+  },
+  activeSnapshot,
 )
-const newGame = createNewGameDialog(games, settings, showGame)
+const newGame = createNewGameDialog(games, settings, () => {
+  showGame()
+  // Only a confirmed new game or import replaces the stored game.
+  autosave.gameReplaced()
+})
 const newGameButton = button(en.newGame.title, () =>
   newGame.open(newGameButton),
 )
@@ -57,6 +89,12 @@ function refreshSettings(): void {
 function showCompletion(complete: boolean): void {
   const text = complete ? en.newGame.complete : ''
   if (completion.textContent !== text) completion.textContent = text
+  // Rendering also follows selection and hint previews; save real changes only.
+  const changes = games.current?.game.changeCount
+  if (changes !== undefined && changes !== savedChanges) {
+    savedChanges = changes
+    autosave.gameChanged()
+  }
 }
 
 function showGame(): void {
@@ -66,6 +104,7 @@ function showGame(): void {
   else play.replaceChildren()
   difficulty.textContent = en.newGame.difficulties[current.difficulty]
   difficulty.hidden = false
+  savedChanges = current.game.changeCount
   board = mountPlayBoard(
     play,
     current.game,
@@ -78,7 +117,50 @@ function showGame(): void {
     },
     showCompletion,
   )
-  refreshUpdate?.()
+}
+
+/** Load settings and the saved game before offering New Game. */
+async function restore(): Promise<void> {
+  let records: StoredRecords | undefined
+  try {
+    records = await storage.load()
+  } catch {
+    storageStatus.setNotice(en.storage.unavailable)
+  }
+  if (records?.settings !== undefined) {
+    try {
+      settings.replace(decodeSettings(records.settings))
+    } catch {
+      // Keep the unreadable record until the player changes a setting.
+      storageStatus.setNotice(en.storage.settingsFailed)
+    }
+  }
+  refreshSettings()
+
+  let locked = false
+  if (records?.game !== undefined) {
+    try {
+      const saved = decodeGame(records.game)
+      const { game } = await GameState.restoreLocalHistory(
+        saved.history,
+        new AbortController().signal,
+      )
+      games.adopt({
+        game,
+        difficulty: saved.difficulty,
+        example: saved.example,
+      })
+    } catch {
+      // Never overwrite it silently; only a confirmed new game or import does.
+      locked = true
+      storageStatus.setNotice(en.storage.restoreFailed)
+    }
+  }
+  storageStatus.setState('saved')
+  autosave.begin(storedRevision(records?.game), locked)
+  newGameButton.disabled = false
+  if (games.current) showGame()
+  else newGame.open(newGameButton)
 }
 
 const empty = document.createElement('p')
@@ -86,19 +168,7 @@ empty.className = 'play-empty'
 empty.textContent = en.newGame.noPuzzle
 play.append(empty)
 refreshSettings()
-newGame.open(newGameButton)
+newGameButton.disabled = true
+void restore()
 
-void setupPwa(() => {
-  const game = games.current?.game
-  if (!game) return false
-  const history = game.historyCounts()
-  if (history.past > 0 || history.future > 0) return true
-  // An imported game starts with empty history but may carry progress.
-  const { givens, cells, eliminations } = game.snapshot()
-  return (
-    eliminations.length > 0 ||
-    cells.some((cell, index) => cell !== givens[index])
-  )
-}).then((refresh) => {
-  refreshUpdate = refresh
-})
+void setupPwa(() => autosave.flush())

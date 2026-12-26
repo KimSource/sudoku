@@ -1,12 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  cellId,
-  digitMask,
-  maskToDigits,
-  type Board,
-} from '../../../src/domain/board'
+import { useLocalWorker } from './local-worker'
+import { cellId, digitMask, maskToDigits } from '../../../src/domain/board'
 import type { Elimination, Evidence } from '../../../src/domain/solver-types'
-import { analyzeSolutions } from '../../../src/domain/validation'
 import { unpackCell } from '../../../src/game/cell'
 import { exampleGivens, prepareExample } from '../../../src/game/examples'
 import { NewGameController } from '../../../src/game/new-game'
@@ -19,38 +14,8 @@ import {
   type SavedProgress,
 } from '../../../src/game/save-file'
 import { GameState, PuzzleValidationError } from '../../../src/game/state'
-import { evaluateUniquePuzzle } from '../../../src/solver/evaluation'
 
-/** Runs the same checks as the app worker, asynchronously, without a browser. */
-class LocalWorker {
-  static instances: LocalWorker[] = []
-  onmessage: ((event: MessageEvent<unknown>) => void) | null = null
-  terminate = vi.fn()
-
-  constructor() {
-    LocalWorker.instances.push(this)
-  }
-
-  postMessage(givens: Board): void {
-    const analysis = analyzeSolutions(givens)
-    const data =
-      analysis.status === 'unique'
-        ? {
-            status: 'unique',
-            solution: analysis.solution,
-            difficulty: evaluateUniquePuzzle(givens).difficulty,
-          }
-        : { status: analysis.status }
-    queueMicrotask(() =>
-      this.onmessage?.(new MessageEvent('message', { data })),
-    )
-  }
-}
-
-beforeEach(() => {
-  LocalWorker.instances = []
-  vi.stubGlobal('Worker', LocalWorker)
-})
+beforeEach(useLocalWorker)
 afterEach(() => vi.unstubAllGlobals())
 
 const normal = { difficulty: 'normal', index: 0 } as const

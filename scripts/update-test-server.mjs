@@ -38,6 +38,11 @@ createServer(async (req, res) => {
     res.writeHead(204).end()
     return
   }
+  if (req.method === 'POST' && url.pathname === '/__test_reset') {
+    current = 'a'
+    res.writeHead(204).end()
+    return
+  }
   if (
     !['GET', 'HEAD'].includes(req.method ?? '') ||
     !url.pathname.startsWith('/sudoku/')

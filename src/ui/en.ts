@@ -192,6 +192,19 @@ export const en = {
       'The available techniques found no logical hint for this board.',
     stale: 'The board changed. Close this hint and open Hint for a fresh step.',
   },
+  storage: {
+    loading: 'Loading saved game…',
+    unavailable:
+      'Device storage is unavailable. Progress in this tab will not be saved.',
+    restoreFailed:
+      'The saved game on this device could not be restored. It is kept until you start or import a new game.',
+    settingsFailed:
+      'Saved settings could not be read, so defaults are in use. Changing a setting replaces them.',
+    failed:
+      'Progress could not be saved on this device. It is kept in this tab and saving will be retried. Use Export JSON to keep a copy.',
+    conflict:
+      'This game was changed in another tab, so changes in this tab are no longer saved. Use Export JSON to keep them, then reload to continue the saved game.',
+  },
   update: {
     check: 'Check for updates',
     prompt: 'App update',
@@ -206,7 +219,8 @@ export const en = {
     checkFailed: 'Could not check for updates. Try again online.',
     postponed: 'Update postponed. Check for updates to apply it later.',
     applying: 'Applying update…',
-    deferred:
-      'Update deferred to protect your current game and undo/redo history.',
+    saving: 'Saving your game before updating…',
+    saveFailed:
+      'The update was not applied because your game could not be saved on this device. Try again.',
   },
 }

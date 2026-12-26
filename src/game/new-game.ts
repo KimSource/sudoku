@@ -124,6 +124,14 @@ export class NewGameController {
     return 'started'
   }
 
+  /** Restore a validated device-local game at startup, before any other game. */
+  adopt(active: ActiveGame): boolean {
+    if (this.#current || this.#request || this.#replacement || this.#recovery)
+      return false
+    this.#current = active
+    return true
+  }
+
   /** Accept the import with every saved elimination record reset. */
   acceptRecovery(): 'started' | 'confirm' | undefined {
     const next = this.#recovery

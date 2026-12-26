@@ -6,9 +6,14 @@ function requireElement<T extends HTMLElement>(id: string): T {
   return element as T
 }
 
+/**
+ * Updates are opt-in. Before activating a waiting worker or reloading, the
+ * current game and settings must be saved on the device; if saving fails,
+ * nothing is activated or reloaded and the user can try again.
+ */
 export async function setupPwa(
-  hasUnsavedProgress: () => boolean,
-): Promise<(() => void) | undefined> {
+  saveBeforeUpdate: () => Promise<boolean>,
+): Promise<void> {
   if (import.meta.env.DEV || !('serviceWorker' in navigator)) return
 
   const status = requireElement('pwa-status')
@@ -30,10 +35,25 @@ export async function setupPwa(
   let reloadPending = false
 
   function showUpdate(): void {
-    const deferred = hasUnsavedProgress()
     prompt.hidden = false
-    apply.disabled = deferred || applying
-    status.textContent = deferred ? en.update.deferred : en.update.ready
+    apply.disabled = applying
+    status.textContent = en.update.ready
+  }
+
+  function saveFailed(): void {
+    applying = false
+    prompt.hidden = false
+    apply.disabled = postpone.disabled = false
+    status.textContent = en.update.saveFailed
+  }
+
+  /** Save the latest state again right before reloading (edits may race). */
+  async function saveAndReload(): Promise<void> {
+    if (await saveBeforeUpdate()) window.location.reload()
+    else {
+      reloadPending = true
+      saveFailed()
+    }
   }
 
   let controlled = Boolean(workers.controller)
@@ -42,11 +62,11 @@ export async function setupPwa(
     controlled = Boolean(workers.controller)
     if (!controlled || (!applying && !wasControlled)) return
 
-    if (applying && !hasUnsavedProgress()) {
-      window.location.reload()
+    // Only the tab that asked for the update reloads; others just offer it.
+    if (applying) {
+      void saveAndReload()
       return
     }
-    applying = false
     postpone.disabled = false
     reloadPending = true
     showUpdate()
@@ -102,26 +122,24 @@ export async function setupPwa(
     status.textContent = en.update.postponed
   })
 
-  apply.addEventListener('click', () => {
+  apply.addEventListener('click', async () => {
     if (applying) return
-    // This game lives in memory. Keep the board and both history stacks intact.
-    if (hasUnsavedProgress()) {
-      showUpdate()
+    applying = true
+    apply.disabled = postpone.disabled = true
+    status.textContent = en.update.saving
+    if (!(await saveBeforeUpdate())) {
+      saveFailed()
       return
     }
     const waiting = registration.waiting
-    if (!waiting) {
-      if (reloadPending) window.location.reload()
-      return
+    if (waiting) {
+      status.textContent = en.update.applying
+      waiting.postMessage({ type: 'SKIP_WAITING' })
+    } else if (reloadPending) {
+      await saveAndReload()
+    } else {
+      applying = false
+      apply.disabled = postpone.disabled = false
     }
-    applying = true
-    apply.disabled = true
-    postpone.disabled = true
-    status.textContent = en.update.applying
-    waiting.postMessage({ type: 'SKIP_WAITING' })
   })
-
-  return () => {
-    if (!prompt.hidden && !applying) showUpdate()
-  }
 }

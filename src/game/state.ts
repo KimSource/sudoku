@@ -25,10 +25,16 @@ import { verifyElimination } from '../solver/engine'
 import type { Difficulty } from '../solver/evaluation'
 import { packCell, unpackCell, unpackBoard } from './cell'
 import { validateInWorker } from './custom-worker'
-import { immutableElimination, removeAcceptedCandidates } from './eliminations'
+import {
+  immutableElimination,
+  plainElimination,
+  removeAcceptedCandidates,
+} from './eliminations'
+import { HISTORY_LIMIT } from './history-limit'
+import type { HistoryRecord, ProofRecord } from './history-record'
 import type { SavedProgress } from './save-file'
 
-export const HISTORY_LIMIT = 500
+export { HISTORY_LIMIT }
 const NO_ELIMINATIONS: readonly Elimination[] = Object.freeze([])
 const CHECKED_IN_WORKER = Symbol('checked in local worker')
 
@@ -61,6 +67,14 @@ export type HintReadiness =
   | { kind: 'complete' }
   | { kind: 'ready'; view: SolverView }
 
+/** A device-local history that is malformed or cannot be proved. */
+export class HistoryRestoreError extends Error {
+  constructor(reason: string) {
+    super(`Saved game history is invalid: ${reason}`)
+    this.name = 'HistoryRestoreError'
+  }
+}
+
 export class PuzzleValidationError extends Error {
   constructor(readonly status: 'invalid' | 'no-solution' | 'multiple') {
     super(`Puzzle is not uniquely solvable: ${status}`)
@@ -78,6 +92,9 @@ export class GameState {
   #present: Snapshot
   #past: Snapshot[] = []
   #future: Snapshot[] = []
+  #changes = 0
+  /** Private provenance: numbers on the board when each record was accepted. */
+  readonly #witness = new WeakMap<Elimination, Uint8Array>()
 
   constructor(givens: ArrayLike<number>, verified?: WorkerAnswer) {
     this.#givens = createBoard(givens)
@@ -185,7 +202,9 @@ export class GameState {
         verified = false
         break
       }
-      accepted = Object.freeze([...accepted, immutableElimination(record)])
+      const immutable = immutableElimination(record)
+      this.#witness.set(immutable, readiness.view.values)
+      accepted = Object.freeze([...accepted, immutable])
     }
     this.#present = {
       cells,
@@ -212,6 +231,12 @@ export class GameState {
     if (this.#past.length > HISTORY_LIMIT) this.#past.shift()
     this.#present = { cells, eliminations }
     this.#future = []
+    this.#changes++
+  }
+
+  /** Increments on every effective edit, undo or redo; for autosave. */
+  get changeCount(): number {
+    return this.#changes
   }
 
   undo(): boolean {
@@ -219,6 +244,7 @@ export class GameState {
     if (!previous) return false
     this.#future.push(this.#present)
     this.#present = previous
+    this.#changes++
     return true
   }
 
@@ -227,6 +253,7 @@ export class GameState {
     if (!next) return false
     this.#past.push(this.#present)
     this.#present = next
+    this.#changes++
     return true
   }
 
@@ -330,7 +357,12 @@ export class GameState {
 
   /** Check contradictions in the agreed order, without revealing wrong entries or solutions. */
   hintReadiness(): HintReadiness {
-    const { values, candidates, conflicts } = this.boardView()
+    const { values, candidates } = this.boardView()
+    return this.#readiness(values, candidates)
+  }
+
+  #readiness(values: Uint8Array, candidates: Uint16Array): HintReadiness {
+    const conflicts = findConflicts(values)
     if (conflicts.length) return { kind: 'conflict', conflicts }
 
     for (let cell = 0; cell < CELL_COUNT; cell++) {
@@ -365,6 +397,7 @@ export class GameState {
     )
       return false
     const immutable = immutableElimination(record)
+    this.#witness.set(immutable, readiness.view.values.slice())
     const targets = immutable.targets.map(({ cell, digit }) => ({
       cell: cellId(cell.row, cell.col),
       digit,
@@ -379,5 +412,131 @@ export class GameState {
       Object.freeze([...this.#present.eliminations, immutable]),
     )
     return true
+  }
+
+  /**
+   * Device-local history with private provenance. Proof records are shared
+   * once in a table; each snapshot references the last record in its list.
+   */
+  localHistory(): HistoryRecord {
+    const snapshots = [...this.#past, this.#present, ...this.#future]
+    const ids = new Map<Elimination, number>()
+    const proofs: ProofRecord[] = []
+    const cells = new Uint16Array(snapshots.length * CELL_COUNT)
+    const leaves = new Int16Array(snapshots.length)
+    snapshots.forEach((snapshot, index) => {
+      cells.set(snapshot.cells, index * CELL_COUNT)
+      let parent = -1
+      for (const record of snapshot.eliminations) {
+        let id = ids.get(record)
+        if (id === undefined) {
+          const witness = this.#witness.get(record)
+          if (!witness) throw new Error('Missing proof provenance')
+          id = proofs.length
+          ids.set(record, id)
+          proofs.push({
+            record: plainElimination(record),
+            parent,
+            witness: witness.slice(),
+          })
+        }
+        parent = id
+      }
+      leaves[index] = parent
+    })
+    return {
+      givens: this.#givens.slice(),
+      past: this.#past.length,
+      future: this.#future.length,
+      cells,
+      leaves,
+      proofs,
+    }
+  }
+
+  /**
+   * Trusted device-local restore: validate the original in the worker, then
+   * rebuild the exact snapshots. Each proof is re-proved against its own
+   * witness and parent proofs, so later contradictory entries are allowed.
+   */
+  static async restoreLocalHistory(
+    history: HistoryRecord,
+    signal: AbortSignal,
+  ): Promise<{ game: GameState; difficulty: Difficulty }> {
+    const prepared = await GameState.prepareCustomPuzzle(history.givens, signal)
+    signal.throwIfAborted()
+    prepared.game.#restoreHistory(history)
+    return prepared
+  }
+
+  #restoreHistory(history: HistoryRecord): void {
+    const { past, future, cells, leaves, proofs } = history
+    const snapshots = past + 1 + future
+    if (
+      past + future > HISTORY_LIMIT ||
+      cells.length !== snapshots * CELL_COUNT ||
+      leaves.length !== snapshots
+    )
+      throw new HistoryRestoreError('shape')
+
+    const extends_ = (values: Uint8Array, base: Uint8Array) =>
+      base.every((digit, cell) => digit === 0 || values[cell] === digit)
+    const lists: (readonly Elimination[])[] = []
+    proofs.forEach((proof, index) => {
+      if (proof.parent < -1 || proof.parent >= index)
+        throw new HistoryRestoreError('proof order')
+      const witness = createBoard(proof.witness)
+      const parentList =
+        proof.parent < 0 ? NO_ELIMINATIONS : lists[proof.parent]
+      const parentWitness =
+        proof.parent < 0 ? this.#givens : proofs[proof.parent].witness
+      if (!extends_(witness, parentWitness) || !extends_(witness, this.#givens))
+        throw new HistoryRestoreError('proof provenance')
+      // Exactly what Apply checked when the record was accepted.
+      const candidates = removeAcceptedCandidates(
+        computeBaseCandidates(witness),
+        parentList,
+      )
+      const readiness = this.#readiness(witness, candidates)
+      if (
+        readiness.kind !== 'ready' ||
+        !verifyElimination(readiness.view, proof.record)
+      )
+        throw new HistoryRestoreError('proof')
+      const immutable = immutableElimination(proof.record)
+      this.#witness.set(immutable, witness)
+      lists.push(Object.freeze([...parentList, immutable]))
+    })
+
+    const restored: Snapshot[] = []
+    for (let index = 0; index < snapshots; index++) {
+      const board = cells.slice(index * CELL_COUNT, (index + 1) * CELL_COUNT)
+      let values: Uint8Array
+      try {
+        values = unpackBoard(board).values
+      } catch {
+        throw new HistoryRestoreError('cells')
+      }
+      if (!extends_(values, this.#givens) || !this.#givensExact(board))
+        throw new HistoryRestoreError('givens')
+      const leaf = leaves[index]
+      if (leaf < -1 || leaf >= proofs.length)
+        throw new HistoryRestoreError('proof reference')
+      if (leaf >= 0 && !extends_(values, proofs[leaf].witness))
+        throw new HistoryRestoreError('proof provenance')
+      restored.push({
+        cells: board,
+        eliminations: leaf < 0 ? NO_ELIMINATIONS : lists[leaf],
+      })
+    }
+    this.#past = restored.slice(0, past)
+    this.#present = restored[past]
+    this.#future = restored.slice(past + 1)
+  }
+
+  #givensExact(board: Uint16Array): boolean {
+    return this.#givens.every(
+      (given, cell) => given === 0 || board[cell] === given,
+    )
   }
 }

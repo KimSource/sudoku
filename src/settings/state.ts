@@ -88,6 +88,20 @@ export class SettingsState {
     return this.#current
   }
 
+  /** Replace all settings with a validated, complete value (e.g. from storage). */
+  replace(settings: Settings): void {
+    this.#current = {
+      notation: settings.notation,
+      showCoordinates: settings.showCoordinates,
+      theme: settings.theme,
+      assist: Object.freeze(
+        Object.fromEntries(
+          ASSIST_OPTIONS.map((option) => [option, settings.assist[option]]),
+        ) as Record<AssistOption, boolean>,
+      ),
+    }
+  }
+
   setGeneral(options: Partial<GeneralSettings>): void {
     this.#current = { ...this.#current, ...options }
   }
