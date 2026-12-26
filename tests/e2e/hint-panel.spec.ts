@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { startPointingGame } from './start-game'
 
 function cell(page: Page, row: number, column: number) {
@@ -264,16 +264,30 @@ for (const width of [320, 390]) {
       const mode = page.getByRole('button', { name: 'Memo' })
       const keypad = page.getByRole('group', { name: 'Digit keypad' })
       const panel = page.getByRole('region', { name: 'Hint' })
+      // Page coordinates: tap() may scroll its target into view (e.g. with a
+      // taller wrapped header), but the layout itself must not move.
+      const pageBox = (locator: Locator) =>
+        locator.evaluate((element) => {
+          const box = element.getBoundingClientRect()
+          return {
+            x: box.left + window.scrollX,
+            y: box.top + window.scrollY,
+            width: box.width,
+            height: box.height,
+          }
+        })
+      const scrollY = () => page.evaluate(() => window.scrollY)
       await selected.tap()
       await mode.tap()
-      const bounds = (await board.boundingBox())!
-      const slot = (await page.locator('.play-controls').boundingBox())!
+      const bounds = await pageBox(board)
+      const slot = await pageBox(page.locator('.play-controls'))
       await hintButton.tap()
-      const hintBounds = (await panel.boundingBox())!
+      const openedAt = await scrollY()
+      const hintBounds = await pageBox(panel)
       expect(hintBounds.y).toBe(slot.y)
       expect(hintBounds.y).toBeGreaterThan(bounds.y + bounds.height)
       expect(hintBounds.x + hintBounds.width).toBeLessThanOrEqual(width)
-      expect(await board.boundingBox()).toEqual(bounds)
+      expect(await pageBox(board)).toEqual(bounds)
       await expect(keypad).toHaveCount(0)
       expect(
         await page
@@ -293,7 +307,7 @@ for (const width of [320, 390]) {
       for (let press = 0; press < 3; press++) await page.keyboard.press('h')
       await expect(panel.getByRole('button', { name: 'Apply' })).toBeVisible()
       await expect(evidenceCell.locator('.hint-candidate')).toHaveText('5')
-      expect(await board.boundingBox()).toEqual(bounds)
+      expect(await pageBox(board)).toEqual(bounds)
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBe(width)
@@ -304,7 +318,9 @@ for (const width of [320, 390]) {
       await expect(hintButton).toBeFocused()
       await expect(selected).toHaveAttribute('aria-selected', 'true')
       await expect(mode).toHaveAttribute('aria-pressed', 'true')
-      expect(await board.boundingBox()).toEqual(bounds)
+      // Direct play returns to the scroll position the hint opened from.
+      expect(await scrollY()).toBe(openedAt)
+      expect(await pageBox(board)).toEqual(bounds)
 
       await expect(board.locator('.hint-remove')).toHaveCount(3)
       await selected.tap()
