@@ -26,6 +26,7 @@ import type { Difficulty } from '../solver/evaluation'
 import { packCell, unpackCell, unpackBoard } from './cell'
 import { validateInWorker } from './custom-worker'
 import { immutableElimination, removeAcceptedCandidates } from './eliminations'
+import type { SavedProgress } from './save-file'
 
 export const HISTORY_LIMIT = 500
 const NO_ELIMINATIONS: readonly Elimination[] = Object.freeze([])
@@ -131,6 +132,66 @@ export class GameState {
       game: new GameState(original, { token: CHECKED_IN_WORKER, solution }),
       difficulty,
     }
+  }
+
+  /**
+   * Portable import: validate the original in the trusted worker, then restore
+   * the exact entries and notes with empty history. Records are re-proved in
+   * order; if any fails, none are kept and the caller must offer a reset.
+   */
+  static async prepareSavedGame(
+    progress: SavedProgress,
+    signal: AbortSignal,
+  ): Promise<{
+    game: GameState
+    difficulty: Difficulty
+    eliminations: 'verified' | 'reset'
+  }> {
+    const { game, difficulty } = await GameState.prepareCustomPuzzle(
+      progress.givens,
+      signal,
+    )
+    signal.throwIfAborted()
+    const verified = game.#restore(progress.cells, progress.eliminations)
+    return { game, difficulty, eliminations: verified ? 'verified' : 'reset' }
+  }
+
+  /** Only for a game that has not been played; leaves history empty. */
+  #restore(
+    packed: ArrayLike<number>,
+    records: SavedProgress['eliminations'],
+  ): boolean {
+    if (this.#past.length || this.#future.length)
+      throw new Error('Cannot restore over existing history')
+    const { values } = unpackBoard(packed)
+    if (
+      !this.#givens.every(
+        (given, cell) => given === 0 || values[cell] === given,
+      )
+    )
+      throw new RangeError('Saved cells do not match the givens')
+    const cells = Uint16Array.from(packed)
+    // Re-prove each record against current numbers and the candidates left by
+    // previously accepted records, exactly as Apply would, without editing notes.
+    let accepted = NO_ELIMINATIONS
+    let verified = records !== 'unsupported'
+    for (const record of records === 'unsupported' ? [] : records) {
+      this.#present = { cells, eliminations: accepted }
+      const readiness = this.hintReadiness()
+      if (
+        readiness.kind !== 'ready' ||
+        !verifyElimination(readiness.view, record)
+      ) {
+        verified = false
+        break
+      }
+      accepted = Object.freeze([...accepted, immutableElimination(record)])
+    }
+    this.#present = {
+      cells,
+      eliminations: verified ? accepted : NO_ELIMINATIONS,
+    }
+    return verified
   }
 
   /** Copies mutable arrays; shared proof data is deeply frozen. No answer included. */

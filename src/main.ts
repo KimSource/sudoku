@@ -37,7 +37,9 @@ const games = new NewGameController(async (example, signal) => {
 let board: ReturnType<typeof mountPlayBoard> | undefined
 let refreshUpdate: (() => void) | undefined
 
-const menu = mountPlayMenu(view('play-menu'), settings, refreshSettings)
+const menu = mountPlayMenu(view('play-menu'), settings, refreshSettings, () =>
+  games.current?.game.snapshot(),
+)
 const newGame = createNewGameDialog(games, settings, showGame)
 const newGameButton = button(en.newGame.title, () =>
   newGame.open(newGameButton),
@@ -87,8 +89,16 @@ refreshSettings()
 newGame.open(newGameButton)
 
 void setupPwa(() => {
-  const history = games.current?.game.historyCounts()
-  return history !== undefined && (history.past > 0 || history.future > 0)
+  const game = games.current?.game
+  if (!game) return false
+  const history = game.historyCounts()
+  if (history.past > 0 || history.future > 0) return true
+  // An imported game starts with empty history but may carry progress.
+  const { givens, cells, eliminations } = game.snapshot()
+  return (
+    eliminations.length > 0 ||
+    cells.some((cell, index) => cell !== givens[index])
+  )
 }).then((refresh) => {
   refreshUpdate = refresh
 })

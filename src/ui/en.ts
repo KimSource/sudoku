@@ -1,4 +1,5 @@
 import type { TechniqueId } from '../domain/solver-types'
+import type { SaveFileProblem } from '../game/save-file'
 
 export const en = {
   title: 'Sudoku',
@@ -12,6 +13,7 @@ export const en = {
   undo: 'Undo',
   redo: 'Redo',
   more: 'More',
+  exportJson: 'Export JSON',
   close: 'Close',
   newGame: {
     title: 'New Game',
@@ -47,6 +49,34 @@ export const en = {
     noSolution: 'This puzzle has no solution. Check the givens and try again.',
     multiple:
       'This puzzle has more than one solution. Add or correct the givens and try again.',
+    importSave: 'Import save file',
+    importInstruction:
+      'Choose a JSON save file exported from this app. The file is read on this device and is not uploaded.',
+    saveFile: 'Save file',
+    importFile: 'Import file',
+    checkingFile: 'Checking save file',
+    chooseFile: 'Choose a save file to import.',
+    saveProblems: {
+      'too-large': 'This file is too large to be a Sudoku save file.',
+      syntax: 'This file is not valid JSON.',
+      format: 'This file is not a Sudoku save file.',
+      version: 'This save file version is not supported.',
+      structure:
+        'This save file is damaged or contains values outside the allowed ranges.',
+      'givens-mismatch':
+        'The numbers in this save file do not match its original givens.',
+    } satisfies Record<SaveFileProblem, string>,
+    importInvalid:
+      "The save file's original puzzle has duplicate digits in a row, column, or block.",
+    importNoSolution: "The save file's original puzzle has no solution.",
+    importMultiple:
+      "The save file's original puzzle has more than one solution.",
+    importFailure: 'The save file could not be checked. Try again.',
+    recover:
+      'The puzzle, numbers, and memos in this file are valid, but its logical elimination records could not be verified against the board.',
+    recoverQuestion:
+      'Import with all elimination records reset? Numbers and memos stay exactly as saved.',
+    resetRecords: 'Reset records and import',
     confirm: 'Replace the current puzzle and its undo and redo history?',
     replace: 'Replace game',
     complete: 'Puzzle complete!',

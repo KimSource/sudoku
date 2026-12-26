@@ -11,8 +11,8 @@ import { createDialog } from './dialog'
 import { en } from './en'
 import { createPuzzleEditor } from './puzzle-editor'
 
-type Screen = 'examples' | 'direct' | 'paste'
-type Stage = 'choose' | 'prepare' | 'confirm'
+type Screen = 'examples' | 'direct' | 'paste' | 'import'
+type Stage = 'choose' | 'prepare' | 'recover' | 'confirm'
 
 export function createNewGameDialog(
   controller: NewGameController,
@@ -43,9 +43,10 @@ export function createNewGameDialog(
   start.className = 'new-game-primary'
   const enterPuzzle = button(text.direct, () => openEditor('direct'))
   const pastePuzzle = button(text.paste, () => openEditor('paste'))
+  const importSave = button(text.importSave, () => openEditor('import'))
   const methods = document.createElement('div')
   methods.className = 'new-game-actions'
-  methods.append(enterPuzzle, pastePuzzle)
+  methods.append(enterPuzzle, pastePuzzle, importSave)
   choices.append(
     labeled(text.difficulty, difficulty),
     labeled(text.example, example),
@@ -67,6 +68,17 @@ export function createNewGameDialog(
   pasteInput.setAttribute('aria-describedby', pasteHelp.id)
   pasteInput.addEventListener('input', clearError)
   pasted.element.append(pasteHelp, labeled(text.pasteInput, pasteInput))
+
+  const imported = pane(text.importSave)
+  const importHelp = document.createElement('p')
+  importHelp.id = 'import-save-help'
+  importHelp.textContent = text.importInstruction
+  const fileInput = document.createElement('input')
+  fileInput.type = 'file'
+  fileInput.accept = '.json,application/json'
+  fileInput.setAttribute('aria-describedby', importHelp.id)
+  fileInput.addEventListener('change', clearError)
+  imported.element.append(importHelp, labeled(text.saveFile, fileInput))
 
   const editActions = document.createElement('div')
   editActions.className = 'new-game-actions'
@@ -99,13 +111,35 @@ export function createNewGameDialog(
   confirmActions.className = 'new-game-actions'
   confirmActions.append(button(text.back, goBack), replace)
   confirmation.append(question, confirmActions)
+
+  const recovery = document.createElement('div')
+  recovery.className = 'new-game-confirmation'
+  const recoveryReason = document.createElement('p')
+  recoveryReason.textContent = text.recover
+  const recoveryQuestion = document.createElement('p')
+  recoveryQuestion.textContent = text.recoverQuestion
+  const resetRecords = button(text.resetRecords, () => {
+    const result = controller.acceptRecovery()
+    if (result === 'started') finish()
+    else if (result === 'confirm') {
+      show('confirm')
+      dialog.focusTitle()
+    }
+  })
+  resetRecords.className = 'new-game-primary'
+  const recoveryActions = document.createElement('div')
+  recoveryActions.className = 'new-game-actions'
+  recoveryActions.append(button(text.back, goBack), resetRecords)
+  recovery.append(recoveryReason, recoveryQuestion, recoveryActions)
   content.append(
     choices,
     direct.element,
     pasted.element,
+    imported.element,
     progress,
     error,
     editActions,
+    recovery,
     confirmation,
   )
 
@@ -127,19 +161,23 @@ export function createNewGameDialog(
 
   function show(next: Stage): void {
     stage = next
-    const editing = stage !== 'confirm'
+    const editing = stage === 'choose' || stage === 'prepare'
     const busy = stage === 'prepare'
     const directVisible = editing && screen === 'direct'
     choices.hidden = !editing || screen !== 'examples'
     direct.element.hidden = !directVisible
     pasted.element.hidden = !editing || screen !== 'paste'
+    imported.element.hidden = !editing || screen !== 'import'
     editActions.hidden = !editing || screen === 'examples'
+    validate.textContent = screen === 'import' ? text.importFile : text.validate
     progress.hidden = !busy
     if (!busy) progressText.textContent = ''
-    confirmation.hidden = editing
+    recovery.hidden = stage !== 'recover'
+    confirmation.hidden = stage !== 'confirm'
     start.disabled = difficulty.disabled = example.disabled = busy
     enterPuzzle.disabled = pastePuzzle.disabled = validate.disabled = busy
-    pasteInput.disabled = busy
+    importSave.disabled = busy
+    pasteInput.disabled = fileInput.disabled = busy
     if (editor) {
       editor.element.inert = busy
       if (!directVisible) editor.element.remove()
@@ -154,6 +192,7 @@ export function createNewGameDialog(
     error.hidden = true
     error.textContent = ''
     pasteInput.removeAttribute('aria-invalid')
+    fileInput.removeAttribute('aria-invalid')
   }
 
   function showError(message: string, invalidInput = true): void {
@@ -161,9 +200,11 @@ export function createNewGameDialog(
     error.textContent = message
     if (screen === 'paste' && invalidInput)
       pasteInput.setAttribute('aria-invalid', 'true')
+    if (screen === 'import' && invalidInput)
+      fileInput.setAttribute('aria-invalid', 'true')
   }
 
-  function openEditor(mode: 'direct' | 'paste'): void {
+  function openEditor(mode: Exclude<Screen, 'examples'>): void {
     if (mode === 'direct' && !editor) {
       editor = createPuzzleEditor(settings, clearError)
       editor.reset()
@@ -171,7 +212,7 @@ export function createNewGameDialog(
     screen = mode
     clearError()
     show('choose')
-    const { heading } = mode === 'direct' ? direct : pasted
+    const { heading } = { direct, paste: pasted, import: imported }[mode]
     heading.focus()
   }
 
@@ -185,7 +226,12 @@ export function createNewGameDialog(
       return
     }
 
-    const opener = screen === 'direct' ? enterPuzzle : pastePuzzle
+    const opener = {
+      direct: enterPuzzle,
+      paste: pastePuzzle,
+      import: importSave,
+      examples: start,
+    }[screen]
     screen = 'examples'
     show('choose')
     opener.focus()
@@ -218,6 +264,13 @@ export function createNewGameDialog(
         )
         pasteInput.focus()
       }
+    } else if (screen === 'import') {
+      const file = fileInput.files?.[0]
+      if (file) void prepare(() => controller.requestSaveFile(file))
+      else {
+        showError(text.chooseFile)
+        fileInput.focus()
+      }
     }
   }
 
@@ -227,8 +280,12 @@ export function createNewGameDialog(
     if (stage !== 'choose') return
     clearError()
     show('prepare')
-    progressText.textContent =
-      screen === 'examples' ? text.preparing : text.validating
+    progressText.textContent = {
+      examples: text.preparing,
+      direct: text.validating,
+      paste: text.validating,
+      import: text.checkingFile,
+    }[screen]
     dialog.focusTitle()
     const result = await begin()
     switch (result) {
@@ -236,13 +293,29 @@ export function createNewGameDialog(
         finish()
         break
       case 'confirm':
-        show('confirm')
+      case 'recover':
+        show(result)
         dialog.focusTitle()
+        break
+      case 'too-large':
+      case 'syntax':
+      case 'format':
+      case 'version':
+      case 'structure':
+      case 'givens-mismatch':
+        show('choose')
+        showError(text.saveProblems[result])
+        validate.focus()
         break
       case 'failed':
         show('choose')
         showError(
-          screen === 'examples' ? text.failure : text.validationFailure,
+          {
+            examples: text.failure,
+            direct: text.validationFailure,
+            paste: text.validationFailure,
+            import: text.importFailure,
+          }[screen],
           false,
         )
         if (screen === 'examples') start.focus()
@@ -255,11 +328,17 @@ export function createNewGameDialog(
         if (screen === 'direct' && result === 'invalid')
           editor?.showDuplicates()
         showError(
-          {
-            invalid: text.invalid,
-            'no-solution': text.noSolution,
-            multiple: text.multiple,
-          }[result],
+          screen === 'import'
+            ? {
+                invalid: text.importInvalid,
+                'no-solution': text.importNoSolution,
+                multiple: text.importMultiple,
+              }[result]
+            : {
+                invalid: text.invalid,
+                'no-solution': text.noSolution,
+                multiple: text.multiple,
+              }[result],
         )
         if (screen === 'examples') start.focus()
         else validate.focus()
@@ -277,6 +356,7 @@ export function createNewGameDialog(
       refreshExamples()
       screen = 'examples'
       pasteInput.value = ''
+      fileInput.value = ''
       clearError()
       show('choose')
       dialog.open(opener)
@@ -296,7 +376,7 @@ function pane(title: string) {
 
 function labeled(
   text: string,
-  input: HTMLSelectElement | HTMLTextAreaElement,
+  input: HTMLSelectElement | HTMLTextAreaElement | HTMLInputElement,
 ): HTMLLabelElement {
   const label = document.createElement('label')
   label.className = 'setting-choice'

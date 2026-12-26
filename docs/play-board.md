@@ -6,6 +6,8 @@ You can cancel while a puzzle is preparing. When a game is active, a validated p
 
 Use **Enter puzzle** to define givens in an empty board. The editor uses the same coordinates and selection controls as play, and each digit or erase applies to the selected cell. Use **Paste puzzle** to enter exactly 81 cells. Digits 1–9 are givens, and 0 and dot mean blank. Whitespace between cells or lines is allowed.
 
+Use **Import save file** to load a JSON save exported with More → Export JSON; see [Save file](save-file.md).
+
 Custom puzzles are checked in a local worker. Duplicate givens, puzzles with no solution, and puzzles with multiple solutions leave the draft open for correction. A unique puzzle that the logical evaluator cannot finish starts as Unclassified. Back during validation cancels the check and keeps the draft. Back from confirmation returns to editing, and Cancel closes New Game without replacing the active puzzle.
 
 The board renders the current game view, and givens are read-only. The header shows the puzzle's difficulty and indicates when the board is complete. Undo and redo update the completion message.
@@ -28,4 +30,4 @@ Shared manual and automatic digits use one memo glyph. Auto-only digits use mute
 
 ## App updates
 
-Board state and undo/redo history live in memory. The PWA defers a waiting update or a reload after another tab updates whenever either history stack of the current game is populated. Undoing to the starting puzzle still preserves redo history. A tab with a fresh puzzle or no active game can update through the existing prompt. The local examples and custom puzzle validation are available offline once the app is cached.
+Board state and undo/redo history live in memory. The PWA defers a waiting update or a reload after another tab updates whenever either history stack of the current game is populated. Undoing to the starting puzzle still preserves redo history. An imported game starts with empty history, so a board that differs from its givens or has elimination records also defers updates. A tab with a fresh puzzle or no active game can update through the existing prompt. The local examples and custom puzzle validation are available offline once the app is cached.

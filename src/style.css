@@ -428,6 +428,18 @@ h1 {
   resize: vertical;
 }
 
+.new-game-pane input[type='file'] {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+/* Keep an odd final method button full width instead of half a row. */
+.new-game-choices .new-game-actions > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .new-game-editor-dialog {
   width: min(calc(100% - 1.5rem), 44rem);
 }
