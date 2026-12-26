@@ -75,7 +75,7 @@ export const ko: Messages = {
     editorInstruction: '칸을 선택한 뒤 주어진 숫자를 입력하거나 지우세요.',
     pasteInput: '문제 텍스트',
     pasteInstruction:
-      '숫자 1~9로 81칸을 입력하세요. 빈칸은 0이나 마침표(.)로 표시합니다. 공백과 줄바꿈은 사용할 수 있습니다.',
+      '숫자 1~9로 81칸을 입력하세요. 빈칸은 0이나 마침표(.)로 표시합니다. 공백과 줄바꿈은 넣어도 됩니다.',
     invalidCharacter: '숫자 1~9, 0, 마침표, 공백만 사용할 수 있습니다.',
     invalidLength: (count) =>
       `정확히 81칸을 입력하세요. 현재 ${count}칸입니다.`,

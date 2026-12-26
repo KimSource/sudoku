@@ -12,7 +12,7 @@ Custom puzzles are checked in a local worker. Duplicate givens, puzzles with no 
 
 The board renders the current game view, and givens are read-only. The header shows the puzzle's difficulty and indicates when the board is complete. Undo and redo update the completion message.
 
-Select a cell with touch, mouse, or keyboard focus before entering a digit. The grid has one tab stop. Arrow keys and WASD move within the board, and entry keeps the selection in place. The number row, numeric keypad, and screen keypad use the current Number or Memo mode. Use M to switch modes, Backspace or Delete to erase, and U or Y to undo or redo. Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, and Ctrl+Y also work inside the game controls. The board is square and stays above the controls on narrow screens.
+Select a cell with touch, mouse, or keyboard focus before entering a digit. The grid has one tab stop. Arrow keys and WASD move within the board, and entry keeps the selection in place. The number row, numeric keypad, and screen keypad use the current Number or Memo mode. Use M to switch modes, Backspace or Delete to erase, and U or Y to undo or redo. Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, and Ctrl+Y also work inside the game controls. Keys pressed during IME composition are ignored. When a Hangul or kana input source reports another character (for example ㅗ or a full-width 5) on a board cell, the shortcut follows the physical key. The board is square and stays above the controls on narrow screens.
 
 ## Hints
 
